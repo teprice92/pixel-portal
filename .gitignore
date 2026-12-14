@@ -4,3 +4,7 @@ __pycache__/
 .pytest_cache/
 data/*
 !data/.gitkeep
+
+# Blender working files (regenerate with hardware/case/build_case.py)
+*.blend
+*.blend1

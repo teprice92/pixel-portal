@@ -124,6 +124,10 @@ Y2K Chrome) and HD themes with painted backgrounds (Codec Ops, Ringworld, Colony
 Add your own by dropping a folder into `themes/`:
 see [docs/THEMES.md](docs/THEMES.md), or ask Claude Code to "add a theme" (it has a skill for it).
 
+## 3D-printed case
+A printable case for the 5" Touch Display 2 + Raspberry Pi 3B, with **PIXEL PORTAL** engraved on the
+front and a desk stand: see [hardware/case/README.md](hardware/case/README.md).
+
 ## Development (Windows/macOS/Linux)
 ```bash
 python -m venv .venv
