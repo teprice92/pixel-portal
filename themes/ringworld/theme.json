@@ -1,0 +1,108 @@
+{
+  "name": "Ringworld",
+  "tagline": "A world wrapped around the sky.",
+  "extends": "pixel-portal",
+  "order": 110,
+  "badges": "hologram",
+  "colors": {
+    "bg": "#06110d",
+    "panel": "#0f241b",
+    "panel2": "#1a3a2b",
+    "fg": "#f4fff7",
+    "muted": "#b3d1bd",
+    "accent": "#f2b33d",
+    "accent2": "#4fd6c0",
+    "accentFg": "#231500",
+    "danger": "#ff5a4d",
+    "line": "#2f5a45",
+    "glow": "#f2b33d"
+  },
+  "fonts": {
+    "display": "Orbitron",
+    "body": "Exo 2",
+    "nameSize": 18
+  },
+  "type": {
+    "caps": true,
+    "tracking": 0.08,
+    "weight": 700
+  },
+  "shape": {
+    "radius": 10,
+    "border": 1,
+    "tileStyle": "glass"
+  },
+  "background": {
+    "image": "bg.webp",
+    "gradient": "#06110d",
+    "overlay": "none",
+    "drift": true,
+    "dim": 45
+  },
+  "particles": {
+    "kind": "sparkles",
+    "colors": [
+      "#f2b33d",
+      "#ffffff"
+    ],
+    "density": 0.6
+  },
+  "sounds": {
+    "wave": "sine",
+    "volume": 1.3,
+    "select": [
+      [
+        392,
+        0.2,
+        0
+      ],
+      [
+        523,
+        0.2,
+        140
+      ],
+      [
+        784,
+        0.45,
+        280
+      ]
+    ],
+    "tap": [
+      [
+        880,
+        0.05,
+        0
+      ]
+    ],
+    "boot": [
+      [
+        196,
+        0.5,
+        0
+      ],
+      [
+        294,
+        0.5,
+        300
+      ],
+      [
+        392,
+        0.5,
+        600
+      ],
+      [
+        587,
+        0.9,
+        900
+      ]
+    ]
+  },
+  "lights": {
+    "ambient": "#0a3020"
+  },
+  "copy": {
+    "switchVerb": "Dropping into",
+    "selectedText": "Deployed",
+    "bootText": "Press start"
+  }
+}

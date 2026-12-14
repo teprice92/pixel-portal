@@ -1,0 +1,112 @@
+{
+  "name": "Colony Noir",
+  "tagline": "Rain on the space colony. A case is waiting.",
+  "extends": "pixel-portal",
+  "order": 120,
+  "badges": "noir",
+  "colors": {
+    "bg": "#0b0712",
+    "panel": "#1a1026",
+    "panel2": "#2a1840",
+    "fg": "#fff4ea",
+    "muted": "#d4b4cf",
+    "accent": "#ff4fa3",
+    "accent2": "#ffb347",
+    "accentFg": "#25000f",
+    "danger": "#ff5a4d",
+    "line": "#4e2c63",
+    "glow": "#ff4fa3"
+  },
+  "fonts": {
+    "display": "Russo One",
+    "body": "Exo 2",
+    "nameSize": 20
+  },
+  "type": {
+    "caps": true,
+    "tracking": 0.05,
+    "weight": 400
+  },
+  "shape": {
+    "radius": 8,
+    "border": 1,
+    "tileStyle": "glass"
+  },
+  "background": {
+    "image": "bg.webp",
+    "gradient": "#0b0712",
+    "overlay": "scanlines",
+    "drift": true,
+    "dim": 40
+  },
+  "particles": {
+    "kind": "rain",
+    "colors": [
+      "#c9b6ff",
+      "#ffffff"
+    ],
+    "density": 1
+  },
+  "sounds": {
+    "wave": "triangle",
+    "select": [
+      [
+        349,
+        0.14,
+        0
+      ],
+      [
+        440,
+        0.14,
+        120
+      ],
+      [
+        523,
+        0.14,
+        240
+      ],
+      [
+        659,
+        0.4,
+        360
+      ]
+    ],
+    "tap": [
+      [
+        784,
+        0.04,
+        0
+      ]
+    ],
+    "boot": [
+      [
+        262,
+        0.2,
+        0
+      ],
+      [
+        311,
+        0.2,
+        200
+      ],
+      [
+        392,
+        0.2,
+        400
+      ],
+      [
+        466,
+        0.6,
+        600
+      ]
+    ]
+  },
+  "lights": {
+    "ambient": "#2a0a30"
+  },
+  "copy": {
+    "switchVerb": "Opening case file:",
+    "selectedText": "On the case",
+    "bootText": "Touch to resume"
+  }
+}

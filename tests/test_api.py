@@ -1,0 +1,60 @@
+"""End-to-end API test in mock mode (fake switch + fake lights)."""
+import importlib
+import os
+import sys
+
+import pytest
+
+
+@pytest.fixture(scope="module")
+def client(tmp_path_factory):
+    os.environ["PIXELPORTAL_MOCK"] = "1"
+    os.environ["PIXELPORTAL_DATA"] = str(tmp_path_factory.mktemp("data"))
+    for m in [m for m in sys.modules if m.startswith("pixelportal")]:
+        del sys.modules[m]
+    app_mod = importlib.import_module("pixelportal.app")
+    app_mod.hub.cfg.data["alexa"]["enabled"] = False
+    from fastapi.testclient import TestClient
+    with TestClient(app_mod.app) as c:
+        c.hub = app_mod.hub
+        yield c
+
+
+def test_select_switches_and_lights(client):
+    r = client.post("/api/select/3")
+    assert r.status_code == 200 and r.json()["active"] == 3
+    assert client.hub.fake_switch.active == 3
+    assert client.get("/api/state").json()["active"] == 3
+
+
+def test_bad_port(client):
+    assert client.post("/api/select/9").status_code == 400
+
+
+def test_rename_port_and_validation(client):
+    r = client.put("/api/ports/2", json={"name": "Super Famicom", "color": "not-a-color", "console": "snes"})
+    assert r.json()["name"] == "Super Famicom" and r.json()["color"] is None
+
+
+def test_settings_and_reset(client):
+    client.put("/api/settings/lights", json={"mode": "solo"})
+    assert client.get("/api/state").json()["lights"]["mode"] == "solo"
+    assert client.put("/api/settings/lights", json={"mode": "disco"}).status_code == 400
+    assert client.post("/api/system/factory-reset", json={}).status_code == 400
+    assert client.post("/api/system/factory-reset", json={"confirm": "RESET"}).json()["ok"]
+    assert client.get("/api/state").json()["lights"]["mode"] == "spotlight"
+
+
+def test_themes_and_consoles_listed(client):
+    ids = {t["id"] for t in client.get("/api/themes").json()}
+    assert {"pixel-portal", "neon-arcade"} <= ids
+    assert any(c["id"] == "xbox360" for c in client.get("/api/consoles").json())
+
+
+def test_upload_rejects_non_images(client):
+    assert client.post("/api/upload", json={"data": "data:text/html;base64,PGh0bWw+"}).status_code == 400
+    png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+    r = client.post("/api/upload", json={"data": png})
+    assert r.status_code == 200
+    got = client.get(r.json()["url"])
+    assert got.status_code == 200 and "default-src 'none'" in got.headers["content-security-policy"]

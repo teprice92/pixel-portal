@@ -1,0 +1,359 @@
+// Pop-up screens: theme picker, console editor, settings (incl. system/update).
+import { app, applyTheme, badgeStyle, portBadge, portColor } from "./app.js";
+import { MODERN, badgeEl } from "./badges.js";
+import { textField } from "./keyboard.js";
+import { themeSound } from "./sounds.js";
+import { api, confirmDialog, debounce, field, h, sheet, stepper, toast, toggle } from "./ui.js";
+
+const SWATCHES = ["#ff2a2a", "#ff6a00", "#ffc400", "#a6ff00", "#00e676", "#00e5ff", "#1e6bff",
+  "#7b2fff", "#ff3df0", "#ff3d7f", "#ffffff", "#ffb36b"];
+
+// ---------------------------------------------------------------- themes
+export function openThemes() {
+  const original = app.state.ui.theme;
+  let chosen = original;
+  const s = sheet({
+    title: "Pick a theme",
+    onClose: () => { if (chosen !== app.state.ui.theme) applyTheme(app.state.ui.theme); },
+    footer: [
+      h("span", { class: "hint", style: { marginRight: "auto" } }, "Tap to preview. Themes live in the themes/ folder."),
+      h("button", { class: "btn", onclick: () => { chosen = original; applyTheme(original); s.close(); } }, "Cancel"),
+      h("button", { class: "btn primary", onclick: save }, "Use theme ✓"),
+    ],
+  });
+  async function save() {
+    const t = app.engine.get(chosen);
+    s.close();
+    await api("/api/settings/ui", { method: "PUT", body: { theme: chosen } });
+    if (t.lights.ambient) await api("/api/settings/lights", { method: "PUT", body: { ambient: t.lights.ambient } });
+    themeSound(t, "boot");
+  }
+  const grid = h("div", { class: "theme-grid" });
+  const draw = () => grid.replaceChildren(...app.engine.list().map((t) => h("button", {
+    class: `theme-card${t.id === chosen ? " on" : ""}`, "data-theme": t.id,
+    onclick: () => { chosen = t.id; applyTheme(t.id); themeSound(t, "select"); draw(); },
+  },
+  h("span", { class: "tc-art" }),
+  h("span", { class: "tc-body" },
+    h("h3", { class: "display" }, t.name),
+    h("p", {}, t.tagline || ""),
+    h("span", { class: "tc-tiles" }, ...["nes", "snes", "n64", "ps2"].map((c) =>
+      h("span", {}, app.consoles.has(c) ? h("span", { class: "art" }, badgeEl(app.engine, app.consoles.get(c), { style: badgeStyle(t.id), themeId: t.id })) : null)))))));
+  draw();
+  s.body.append(grid);
+}
+
+// ---------------------------------------------------------------- editor
+export function openEditor(index) {
+  const port = structuredClone(app.state.ports[index - 1]);
+  const s = sheet({
+    title: `Input ${index}`,
+    footer: [
+      h("button", { class: "btn", onclick: () => s.close() }, "Cancel"),
+      h("button", { class: "btn primary", onclick: save }, "Save ✓"),
+    ],
+  });
+  async function save() {
+    try {
+      await api(`/api/ports/${index}`, { method: "PUT", body: port });
+      toast(`Saved ${port.name}`);
+      s.close();
+    } catch (e) { toast(e.message, true); }
+  }
+
+  const preview = h("span", { class: "art badge-preview" }, portBadge(port));
+  const refresh = () => { preview.replaceChildren(portBadge(port)); drawConsoles(); drawColors(); };
+
+  // name
+  s.body.append(field("Name", textField(port.name, { title: "Console name", max: 24 }, (v) => { port.name = v || `Input ${index}`; }), preview));
+
+  // console badge picker
+  const consoles = h("div", { class: "pick-grid" });
+  const drawConsoles = () => consoles.replaceChildren(...[...app.consoles.values()].map((c) => h("button", {
+    class: `pick${!port.image && port.console === c.id ? " on" : ""}`,
+    onclick: () => {
+      const oldName = app.consoles.get(port.console)?.name;
+      if (!port.name || port.name === oldName || /^Input \d$/.test(port.name)) {
+        port.name = c.name;
+        s.body.querySelector(".input").textContent = c.name;
+      }
+      port.console = c.id; port.image = null; refresh();
+    },
+  }, h("span", { class: "art pick-art" }, badgeEl(app.engine, c, { style: badgeStyle() })), c.name, c.year ? h("small", {}, c.year) : null)));
+  drawConsoles();
+
+  // custom logo upload (works from a phone or PC browser on the LAN)
+  const file = h("input", { type: "file", accept: "image/*", hidden: true });
+  file.addEventListener("change", async () => {
+    const f = file.files[0];
+    if (!f) return;
+    const data = await new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(f); });
+    try {
+      const out = await api("/api/upload", { method: "POST", body: { data } });
+      port.image = out.file; refresh(); toast("Logo uploaded");
+    } catch (e) { toast(e.message, true); }
+  });
+  s.body.append(
+    h("div", { class: "field" }, h("label", {}, "Console badge"), h("div", {},
+      consoles,
+      h("div", { class: "row", style: { marginTop: "12px" } },
+        h("button", { class: "btn", onclick: () => file.click() }, "⬆ Upload your own logo"),
+        port.image ? h("button", { class: "btn", onclick: () => { port.image = null; refresh(); } }, "Use badge") : null,
+        file),
+      h("p", { class: "hint" }, "Uploading works best from a phone or computer: open this hub's address in a browser."))));
+
+  // color
+  const colors = h("div", { class: "swatches" });
+  const drawColors = () => colors.replaceChildren(
+    h("button", { class: `swatch auto${!port.color ? " on" : ""}`, title: "Console default", onclick: () => { port.color = null; drawColors(); } }),
+    ...SWATCHES.map((c) => h("button", { class: `swatch${port.color === c ? " on" : ""}`, style: { background: c }, onclick: () => { port.color = c; drawColors(); } })));
+  drawColors();
+  s.body.append(field("Glow & light color", colors));
+
+  // lights assignment
+  const devices = Object.entries(app.state.lights.devices);
+  const lightBox = h("div", { style: { width: "100%" } });
+  if (!devices.length) {
+    lightBox.append(h("p", { class: "hint" }, "No Govee lights found yet — open Settings → Lights → Find lights."));
+  } else {
+    const owner = (target) => app.state.ports.findIndex((p, i) => i !== index - 1 && p.lights.includes(target));
+    const toggleTarget = (t) => {
+      port.lights = port.lights.includes(t) ? port.lights.filter((x) => x !== t) : [...port.lights, t];
+      return port.lights.includes(t);
+    };
+    for (const [id, d] of devices) {
+      const blink = (seg) => api(`/api/lights/identify/${encodeURIComponent(id)}${seg ? `?segment=${seg}` : ""}`, { method: "POST" });
+      if (d.segments > 0) {
+        // Segmented strip: pick which segments wrap this cube.
+        const chips = h("div", { class: "seg-chips" });
+        for (let n = 1; n <= d.segments; n++) {
+          const t = `${id}#${n}`;
+          const other = owner(t);
+          const chip = h("button", {
+            class: `seg-chip${port.lights.includes(t) ? " on" : ""}${other >= 0 ? " taken" : ""}`,
+            title: other >= 0 ? `Used by input ${other + 1}` : `Segment ${n}`,
+          }, String(n), other >= 0 ? h("small", {}, `P${other + 1}`) : null);
+          chip.addEventListener("click", () => { chip.classList.toggle("on", toggleTarget(t)); blink(n); });
+          chips.append(chip);
+        }
+        lightBox.append(h("div", { class: "device-row", style: { flexWrap: "wrap" } },
+          h("div", { class: "grow" }, `${d.name} — segments`, h("small", {}, "Tap the segments around this cube. Each tap blinks that segment on the strip.")),
+          chips));
+        continue;
+      }
+      const other = owner(id);
+      const btn = h("button", { class: `check${port.lights.includes(id) ? " on" : ""}` }, port.lights.includes(id) ? "✓" : "");
+      btn.addEventListener("click", () => { const on = toggleTarget(id); btn.classList.toggle("on", on); btn.textContent = on ? "✓" : ""; });
+      lightBox.append(h("div", { class: "device-row" }, btn,
+        h("div", { class: "grow" }, d.name, h("small", {}, `${d.sku || ""} · ${d.ip}${other >= 0 ? ` · also on input ${other + 1}` : ""}`)),
+        h("button", { class: "btn", onclick: () => blink() }, "💡 Blink")));
+    }
+  }
+  s.body.append(field("Cube lights", lightBox));
+  s.body.append(field("Hide this input", toggle(port.hidden, (v) => { port.hidden = v; }),
+    h("span", { class: "hint" }, "Hidden inputs disappear from the grid and Alexa.")));
+}
+
+// ---------------------------------------------------------------- settings
+export function openSettings(start = "switch") {
+  const tabs = { switch: "Switch", lights: "Lights", alexa: "Alexa", display: "Display", system: "System" };
+  let current = start;
+  const tabBar = h("div", { class: "tabs" });
+  const s = sheet({ title: "Settings", tabs: tabBar, onClose: () => document.removeEventListener("pp-state", onState) });
+  const draw = () => {
+    tabBar.replaceChildren(...Object.entries(tabs).map(([k, v]) =>
+      h("button", { class: current === k ? "on" : "", onclick: () => { current = k; draw(); } }, v)));
+    s.body.replaceChildren(...PAGES[current]());
+  };
+  // live-refresh status-type pages when state changes (not mid-typing pages)
+  const onState = () => { if (current === "alexa") draw(); };
+  document.addEventListener("pp-state", onState);
+  draw();
+}
+
+const put = (section, body) => api(`/api/settings/${section}`, { method: "PUT", body }).catch((e) => toast(e.message, true));
+
+function msgLine() { return h("div", { class: "msg" }); }
+function say(el, text, bad = false) { el.textContent = text; el.classList.toggle("bad", bad); }
+
+const PAGES = {
+  switch() {
+    const sw = app.state.switch;
+    const msg = msgLine();
+    return [
+      field("Switch IP address", textField(sw.host, { title: "Switch IP", mode: "num", max: 15 }, (v) => put("switch", { host: v }))),
+      field("TCP port", textField(String(sw.port), { title: "TCP port", mode: "num", max: 5 }, (v) => put("switch", { port: Number(v) || 5000 }))),
+      field("Test connection", h("button", {
+        class: "btn primary", onclick: async () => {
+          say(msg, "Testing…");
+          const r = await api("/api/switch/test", { method: "POST" });
+          say(msg, r.message, !r.ok);
+        },
+      }, "🔌 Test"), msg),
+      field("Beep when switching", toggle(sw.buzzer, (v) => put("switch", { buzzer: v }))),
+      field("Input numbers start at 0", toggle(sw.response_zero_based, (v) => put("switch", { response_zero_based: v })),
+        h("span", { class: "hint" }, "Leave on unless the screen shows the wrong input. tools/tesmart_probe.py checks this.")),
+      h("p", { class: "hint" }, "TESmart default: 192.168.1.10 port 5000. The Pi and switch must be on the same network (see README → Network)."),
+    ];
+  },
+
+  lights() {
+    const L = app.state.lights;
+    const msg = msgLine();
+    const list = h("div");
+    const drawList = () => {
+      const devs = Object.entries(app.state.lights.devices);
+      list.replaceChildren(...(devs.length ? devs.map(([id, d]) => h("div", { class: "device-row", style: { flexWrap: "wrap" } },
+        h("div", { class: "grow" }, d.name, h("small", {}, `${d.sku || "Govee"} · ${d.ip} · ${d.segments ? `${d.segments} segments` : "whole strip"}`)),
+        textField(d.name, { title: "Light name", max: 24 }, (v) => api(`/api/lights/devices/${encodeURIComponent(id)}`, { method: "PUT", body: { name: v } })),
+        h("span", { class: "hint", style: { margin: 0 } }, "Segments"),
+        stepper(d.segments || 0, { min: 0, max: 56, step: 1 }, debounce((v) =>
+          api(`/api/lights/devices/${encodeURIComponent(id)}`, { method: "PUT", body: { segments: v } }), 500)),
+        h("button", { class: "btn", onclick: () => api(`/api/lights/identify/${encodeURIComponent(id)}`, { method: "POST" }) }, "💡 Blink"),
+        h("button", {
+          class: "btn danger", onclick: async () => {
+            if (await confirmDialog("Forget light?", `Remove ${d.name} from Pixel Portal?`, { yes: "Forget", danger: true })) {
+              await api(`/api/lights/devices/${encodeURIComponent(id)}`, { method: "DELETE" });
+              setTimeout(drawList, 300);
+            }
+          },
+        }, "Forget"))) : [h("p", { class: "hint" }, "No lights yet. Turn on LAN Control for each strip in the Govee Home app, then tap Find lights.")]));
+    };
+    drawList();
+    const ambient = h("div", { class: "swatches" });
+    const drawAmbient = (cur) => ambient.replaceChildren(...["#3a2a80", "#102040", "#401030", "#202020", "#ffffff", ...SWATCHES.slice(0, 8)]
+      .map((c) => h("button", { class: `swatch${cur === c ? " on" : ""}`, style: { background: c }, onclick: () => { put("lights", { ambient: c }); drawAmbient(c); } })));
+    drawAmbient(L.ambient);
+    return [
+      field("Lights on", toggle(L.enabled, (v) => put("lights", { enabled: v }))),
+      field("Selected cube brightness", stepper(L.brightness, { min: 5, max: 100, step: 5, suffix: "%" }, debounce((v) => put("lights", { brightness: v })))),
+      field("Other cubes (spotlight)", stepper(L.dim_brightness, { min: 1, max: 100, step: 5, suffix: "%" }, debounce((v) => put("lights", { dim_brightness: v })))),
+      field("Other cubes color", ambient),
+      field("Attract mode after", stepper(L.attract_minutes, { min: 0, max: 120, step: 5, suffix: " min" }, debounce((v) => put("lights", { attract_minutes: v }))),
+        h("span", { class: "hint" }, "0 = never. A rainbow chase runs across the cubes when nobody's playing.")),
+      field("Govee lights", h("button", {
+        class: "btn primary", onclick: async () => {
+          say(msg, "Searching the network…");
+          try {
+            const r = await api("/api/lights/discover", { method: "POST" });
+            say(msg, `Found ${r.found} light${r.found === 1 ? "" : "s"}.`, r.found === 0);
+            setTimeout(drawList, 300);
+          } catch (e) { say(msg, e.message, true); }
+        },
+      }, "🔍 Find lights"), msg),
+      list,
+      h("p", { class: "hint" },
+        "Assign lights to cubes by tapping ✎ on a console tile. ",
+        "One strip per cube: leave Segments at 0. One RGBIC strip around the whole stand: set Segments to the number of ",
+        "segments the Govee app shows for it, then pick each cube's segments in its editor."),
+    ];
+  },
+
+  alexa() {
+    const a = app.state.alexa;
+    return [
+      field("Alexa control", toggle(a.enabled, (v) => put("alexa", { enabled: v }))),
+      field("Status", h("span", {}, !a.enabled ? "Off" : a.running ? `Running on ${a.ip}` : `Not running — ${a.error || "starting…"}`)),
+      field("Devices Alexa sees", h("div", {}, ...(a.names.length ? a.names.map((n) => h("div", { style: { padding: "4px 0", fontSize: "18px" } }, `“Alexa, turn on ${n}”`)) : [h("span", { class: "hint" }, "None yet")]))),
+      h("p", { class: "hint" },
+        "Setup: say “Alexa, discover devices” (or Alexa app → Devices → + → Add Device → Other → Discover). ",
+        "Each input shows up as a smart plug named after the console. Rename an input here, then discover again. ",
+        "Tip: make an Alexa Routine like “Alexa, let's play Mario” → turn on N64."),
+    ];
+  },
+
+  display() {
+    const ui = app.state.ui;
+    return [
+      field("Theme", h("button", { class: "btn", onclick: () => openThemes() }, `🎨 ${app.engine.current.name}`)),
+      field("Sounds", toggle(ui.sounds, (v) => put("ui", { sounds: v }))),
+      field("Volume", stepper(ui.volume, { min: 0, max: 100, step: 10, suffix: "%" }, debounce((v) => put("ui", { volume: v })))),
+      field("Screensaver after", stepper(ui.screensaver_minutes, { min: 0, max: 60, step: 1, suffix: " min" }, debounce((v) => put("ui", { screensaver_minutes: v }))),
+        h("span", { class: "hint" }, "0 = never")),
+      field("Badge style", badgePicker(ui.badge_style || "theme")),
+      field("Grid columns", stepper(ui.columns, { min: 2, max: 4, step: 1 }, debounce((v) => put("ui", { columns: v })))),
+    ];
+  },
+
+  system() {
+    const info = h("div", { class: "hint" }, "Loading version…");
+    const msg = msgLine();
+    const changes = h("ul", { class: "changes" });
+    const updateBtn = h("button", { class: "btn primary", disabled: true }, "⬇ Update now");
+    api("/api/system/version").then((v) => {
+      info.textContent = v.git ? `Version ${v.commit} · ${v.date} · branch ${v.branch}${v.dirty ? " · local changes" : ""}${v.mock ? " · MOCK MODE" : ""}`
+        : "Not a git install — self-update is unavailable.";
+    }).catch(() => { info.textContent = "Version unknown"; });
+
+    const check = h("button", {
+      class: "btn", onclick: async () => {
+        say(msg, "Checking GitHub…"); changes.replaceChildren(); updateBtn.disabled = true;
+        try {
+          const r = await api("/api/system/check-update", { method: "POST" });
+          say(msg, r.message, !r.ok);
+          changes.replaceChildren(...(r.changes || []).map((c) => h("li", {}, c)));
+          updateBtn.disabled = !r.available;
+        } catch (e) { say(msg, e.message, true); }
+      },
+    }, "🔄 Check for updates");
+    updateBtn.addEventListener("click", async () => {
+      if (!await confirmDialog("Install update?", "Pixel Portal will download the update and restart. Takes about a minute.", { yes: "Update" })) return;
+      say(msg, "Downloading and installing…"); updateBtn.disabled = true;
+      try {
+        const r = await api("/api/system/update", { method: "POST" });
+        say(msg, r.message, !r.ok);
+      } catch (e) { say(msg, e.message, true); }
+    });
+
+    const action = (label, cls, title, text, path, yes) => h("button", {
+      class: `btn ${cls}`, onclick: async () => {
+        if (!await confirmDialog(title, text, { yes, danger: cls === "danger" })) return;
+        try { const r = await api(path, { method: "POST", body: path.includes("factory") ? { confirm: "RESET" } : undefined }); say(msg, r.message || "Done", r.ok === false); }
+        catch (e) { say(msg, e.message, true); }
+      },
+    }, label);
+
+    return [
+      field("Version", info),
+      field("Updates", h("div", {}, h("div", { class: "row" }, check, updateBtn), msg, changes,
+        h("p", { class: "hint" }, `Pulls the latest code from GitHub (${app.state.system.update_remote}/${app.state.system.update_branch}). Needs internet; everything else works offline.`))),
+      field("Restart", h("div", { class: "row" },
+        action("↻ Restart app", "", "Restart Pixel Portal?", "The app restarts in a few seconds. Settings are kept.", "/api/system/restart", "Restart"),
+        h("button", { class: "btn", onclick: () => api("/api/system/reload-screens", { method: "POST" }) }, "⟳ Reload screen"))),
+      field("Raspberry Pi", h("div", { class: "row" },
+        action("⏻ Reboot Pi", "", "Reboot the Pi?", "The screen goes dark for about a minute while it restarts.", "/api/system/reboot", "Reboot"),
+        action("⏼ Shut down", "danger", "Shut down?", "Wait 30 seconds after the screen goes dark before unplugging. You'll need to unplug and replug power to turn it back on.", "/api/system/shutdown", "Shut down"))),
+      field("Factory reset", action("⚠ Reset all settings", "danger", "Reset everything?",
+        "Port names, badges, light assignments and preferences go back to defaults. This can't be undone.", "/api/system/factory-reset", "Reset")),
+      field("Open from your phone", h("span", {}, `http://${location.hostname === "localhost" ? "<pi-address>" : location.host}/`)),
+    ];
+  },
+};
+
+// ---------------------------------------------------------------- badge style picker
+const BADGE_CHOICES = [
+  ["theme", "Theme default"],
+  ["modern-card", "Modern card"],
+  ["modern-glass", "Modern glass"],
+  ["modern-minimal", "Modern minimal"],
+  ["classic", "Pixel classic"],
+];
+
+function badgePicker(current) {
+  const wrap = h("div", { class: "badge-choices" });
+  const sample = ["n64", "ps2", "xbox360"].map((id) => app.consoles.get(id)).filter(Boolean);
+  const draw = () => wrap.replaceChildren(...BADGE_CHOICES.map(([value, label]) => {
+    const style = value === "theme" ? app.engine.current.badges : value;
+    return h("button", {
+      class: `badge-choice${current === value ? " on" : ""}`,
+      onclick: async () => {
+        current = value; draw();
+        await api("/api/settings/ui", { method: "PUT", body: { badge_style: value } }).catch((e) => toast(e.message, true));
+      },
+    },
+    h("span", { class: "bc-row" }, ...sample.map((c) => h("span", { class: "art" }, badgeEl(app.engine, c, { style })))),
+    h("span", {}, value === "theme" ? `${label} (${MODERN.includes(style) ? style.replace("modern-", "modern ") : style})` : label));
+  }));
+  draw();
+  return wrap;
+}

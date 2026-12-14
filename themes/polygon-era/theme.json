@@ -1,0 +1,105 @@
+{
+  "name": "Polygon Era",
+  "tagline": "Low-poly, high-score. Welcome to 3D.",
+  "extends": "pixel-portal",
+  "order": 30,
+  "badges": "amber",
+  "colors": {
+    "bg": "#0d1a24",
+    "panel": "#1d3344",
+    "panel2": "#2b4b63",
+    "fg": "#eef6ff",
+    "muted": "#9fb7c9",
+    "accent": "#ffb000",
+    "accent2": "#2ec4ff",
+    "accentFg": "#1a1000",
+    "line": "#3d6380",
+    "glow": "#ffb000"
+  },
+  "fonts": {
+    "display": "Russo One",
+    "body": "Exo 2",
+    "nameSize": 20
+  },
+  "type": {
+    "caps": true,
+    "tracking": 0.03,
+    "weight": 400
+  },
+  "shape": {
+    "radius": 6,
+    "border": 2,
+    "tileStyle": "flat"
+  },
+  "background": {
+    "image": "bg.svg",
+    "gradient": "linear-gradient(160deg, #13283a, #0d1a24 60%)",
+    "overlay": "none",
+    "drift": true
+  },
+  "particles": {
+    "kind": "sparkles",
+    "colors": [
+      "#ffb000",
+      "#2ec4ff"
+    ],
+    "density": 0.8
+  },
+  "sounds": {
+    "wave": "triangle",
+    "select": [
+      [
+        330,
+        0.1,
+        0
+      ],
+      [
+        494,
+        0.1,
+        90
+      ],
+      [
+        660,
+        0.3,
+        180
+      ]
+    ],
+    "tap": [
+      [
+        700,
+        0.04,
+        0
+      ]
+    ],
+    "boot": [
+      [
+        196,
+        0.25,
+        0
+      ],
+      [
+        294,
+        0.25,
+        200
+      ],
+      [
+        392,
+        0.25,
+        400
+      ],
+      [
+        587,
+        0.6,
+        600
+      ]
+    ]
+  },
+  "lights": {
+    "ambient": "#0d3050"
+  },
+  "copy": {
+    "switchVerb": "Loading",
+    "selectedText": "Now loading",
+    "bootText": "Press start"
+  }
+}

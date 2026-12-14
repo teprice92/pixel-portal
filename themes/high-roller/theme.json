@@ -1,0 +1,113 @@
+{
+  "name": "High Roller",
+  "tagline": "Black tie, gold chips, one more round.",
+  "extends": "pixel-portal",
+  "order": 130,
+  "badges": "gold",
+  "colors": {
+    "bg": "#0a0706",
+    "panel": "#1a1210",
+    "panel2": "#2a1d16",
+    "fg": "#fff8ea",
+    "muted": "#dbc8a6",
+    "accent": "#d9b44a",
+    "accent2": "#b3122e",
+    "accentFg": "#1a1200",
+    "danger": "#ff5a4d",
+    "line": "#6a5230",
+    "glow": "#d9b44a"
+  },
+  "fonts": {
+    "display": "Exo 2",
+    "body": "Exo 2",
+    "nameSize": 20
+  },
+  "type": {
+    "caps": true,
+    "tracking": 0.22,
+    "weight": 300
+  },
+  "shape": {
+    "radius": 3,
+    "border": 1,
+    "tileStyle": "glass"
+  },
+  "background": {
+    "image": "bg.webp",
+    "gradient": "#0a0706",
+    "overlay": "none",
+    "drift": true,
+    "dim": 45
+  },
+  "particles": {
+    "kind": "sparkles",
+    "colors": [
+      "#d9b44a",
+      "#fff3c4"
+    ],
+    "density": 0.7
+  },
+  "sounds": {
+    "wave": "sine",
+    "volume": 1.2,
+    "select": [
+      [
+        659,
+        0.12,
+        0
+      ],
+      [
+        831,
+        0.12,
+        100
+      ],
+      [
+        988,
+        0.12,
+        200
+      ],
+      [
+        1319,
+        0.4,
+        300
+      ]
+    ],
+    "tap": [
+      [
+        1568,
+        0.04,
+        0
+      ]
+    ],
+    "boot": [
+      [
+        330,
+        0.3,
+        0
+      ],
+      [
+        415,
+        0.3,
+        200
+      ],
+      [
+        494,
+        0.3,
+        400
+      ],
+      [
+        659,
+        0.8,
+        600
+      ]
+    ]
+  },
+  "lights": {
+    "ambient": "#2a1a05"
+  },
+  "copy": {
+    "switchVerb": "Now entering",
+    "selectedText": "In play",
+    "bootText": "Place your bets"
+  }
+}

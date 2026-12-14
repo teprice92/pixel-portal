@@ -1,0 +1,6 @@
+# Keep LF line endings everywhere: the Pi runs these files (bash breaks on CRLF).
+* text=auto eol=lf
+*.sh text eol=lf
+*.ttf binary
+*.webp binary
+*.png binary

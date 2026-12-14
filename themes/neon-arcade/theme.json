@@ -1,0 +1,112 @@
+{
+  "name": "Neon Arcade",
+  "tagline": "Insert coin. The night is young.",
+  "extends": "pixel-portal",
+  "order": 40,
+  "badges": "neon",
+  "colors": {
+    "bg": "#07010f",
+    "panel": "#140726",
+    "panel2": "#22103d",
+    "fg": "#fff0fb",
+    "muted": "#c79ad8",
+    "accent": "#ff2bd6",
+    "accent2": "#00f0ff",
+    "accentFg": "#1a0016",
+    "line": "#4a1a6e",
+    "glow": "#ff2bd6"
+  },
+  "fonts": {
+    "display": "Monoton",
+    "body": "Audiowide",
+    "nameSize": 22
+  },
+  "type": {
+    "caps": true,
+    "tracking": 0.06,
+    "weight": 400
+  },
+  "shape": {
+    "radius": 16,
+    "border": 2,
+    "tileStyle": "neon"
+  },
+  "background": {
+    "image": null,
+    "gradient": "linear-gradient(180deg, #07010f 0%, #1a0533 55%, #3a0a4a 70%, #07010f 100%)",
+    "overlay": "grid",
+    "drift": false
+  },
+  "particles": {
+    "kind": "stars",
+    "colors": [
+      "#ff2bd6",
+      "#00f0ff",
+      "#ffffff"
+    ],
+    "density": 0.8
+  },
+  "sounds": {
+    "wave": "sawtooth",
+    "volume": 0.5,
+    "select": [
+      [
+        220,
+        0.08,
+        0
+      ],
+      [
+        330,
+        0.08,
+        80
+      ],
+      [
+        440,
+        0.08,
+        160
+      ],
+      [
+        880,
+        0.25,
+        240
+      ]
+    ],
+    "tap": [
+      [
+        1500,
+        0.02,
+        0
+      ]
+    ],
+    "boot": [
+      [
+        110,
+        0.2,
+        0
+      ],
+      [
+        220,
+        0.2,
+        200
+      ],
+      [
+        440,
+        0.2,
+        400
+      ],
+      [
+        880,
+        0.5,
+        600
+      ]
+    ]
+  },
+  "lights": {
+    "ambient": "#2a0040"
+  },
+  "copy": {
+    "switchVerb": "Now entering",
+    "selectedText": "Now playing",
+    "bootText": "Insert coin"
+  }
+}

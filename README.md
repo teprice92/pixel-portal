@@ -1,0 +1,145 @@
+# 🕹️ Pixel Portal — *Choose your world.*
+
+A touch-screen hub for a retro console stand. Tap a console on the Raspberry Pi Touch
+Display 2 and Pixel Portal:
+
+- switches the **TESmart HSW801-E23** 8-port HDMI switch to that console (over Ethernet),
+- lights that console's cube with **Govee** Wi-Fi lights (one strip per cube *or* one segmented RGBIC strip for the whole stand),
+- plays a themed sound and animation,
+- and answers **Alexa** ("Alexa, turn on N64") without any Amazon skill or cloud account.
+
+Everything runs on your local network. If the internet goes down, the touch screen,
+switching and lights keep working; only Alexa voice and the Update button need internet.
+
+Features: custom port names, console badges for 19 systems (Atari 2600 → Xbox 360 / Wii) in modern
+(card / glass / minimal) or pixel-art styles that match each theme, or your own uploaded logos, light modes (Spotlight / Solo / Match / Off), idle rainbow "attract mode",
+screensaver, swappable themes (see [docs/THEMES.md](docs/THEMES.md)), on-screen keyboard, phone
+access from any browser on your Wi-Fi, one-tap self-update from GitHub, restart/reboot/reset.
+
+---
+
+## What you need
+| Item | Notes |
+|---|---|
+| Raspberry Pi 4 or 5 (2 GB+) | Raspberry Pi OS **with desktop** (Bookworm or newer) |
+| Raspberry Pi Touch Display 2 | Runs in landscape (1280×720) |
+| TESmart HSW801-E23 | LAN port connected to your network or straight to the Pi |
+| Govee lights (optional) | Must support **LAN Control** (check in the Govee Home app before buying). For one strip around the whole stand, get an **RGBIC** strip (per-segment colors) |
+| Amazon Echo (optional) | Same network as the Pi |
+
+## 1. Put the project on GitHub (once, from your PC)
+```bash
+git remote add origin https://github.com/<your-user>/pixel-portal.git
+```
+```bash
+git push -u origin main
+```
+A **public** repo is simplest: the Pi can pull updates with no password. If you make it
+private, add a read-only [deploy key](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/managing-deploy-keys)
+on the Pi and clone with the `git@github.com:` address instead.
+
+## 2. Install on the Pi (runs on every boot)
+On the Pi, open a terminal:
+```bash
+git clone https://github.com/<your-user>/pixel-portal.git ~/pixel-portal
+```
+```bash
+cd ~/pixel-portal && bash deploy/install.sh --rotate 90
+```
+```bash
+sudo reboot
+```
+After the reboot the Pi logs in by itself and opens Pixel Portal full-screen.
+
+What `install.sh` sets up:
+- **`pixelportal.service`** (systemd): starts the server at boot and restarts it if it crashes or after an update.
+- **Kiosk browser**: Chromium full-screen on the touch display at login (`deploy/kiosk.sh`, restarts if closed).
+- Desktop auto-login, screen blanking off.
+- Permission for the app's **Reboot** and **Shut down** buttons (`/etc/sudoers.d/pixelportal`, only those two commands).
+
+`--rotate` sets screen rotation (0/90/180/270). If the picture is upside-down, rerun with `--rotate 270`.
+If touches land in the wrong place after rotating, set the same rotation in *Preferences → Screen
+Configuration* (Raspberry Pi OS keeps touch aligned with the screen).
+
+Handy commands:
+```bash
+journalctl -u pixelportal -f
+```
+```bash
+sudo systemctl restart pixelportal
+```
+```bash
+bash deploy/uninstall.sh
+```
+
+## 3. Network: reaching the HDMI switch
+The TESmart ships as **192.168.1.10**, TCP port **5000**. Pick one:
+
+- **A. Switch on your home network.** If your router uses 192.168.1.x, plug the switch into it and you're done.
+  If not, change the switch's IP with TESmart's LAN tool and enter the new IP in *Settings → Switch*.
+- **B. Private cable (closed network).** Plug the switch's LAN port straight into the Pi's Ethernet port and
+  keep the Pi on Wi-Fi for lights/Alexa/updates. Run `bash deploy/install.sh --direct-switch` to give the Pi's
+  Ethernet the address 192.168.1.20. (Don't use B if your Wi-Fi network is also 192.168.1.x.)
+
+Then *Settings → Switch → Test*. To double-check how your unit numbers inputs:
+```bash
+.venv/bin/python tools/tesmart_probe.py 192.168.1.10 --cycle
+```
+
+## 4. Lights (Govee)
+1. In the Govee Home app: each light → ⚙ → turn on **LAN Control**. Keep the lights on the same Wi-Fi as the Pi.
+2. Pixel Portal: *Settings → Lights → 🔍 Find lights*.
+3. Choose your setup:
+   - **One strip per cube:** tap ✎ on each console tile and tick its strip. Use 💡 Blink to see which is which.
+   - **One RGBIC strip around the whole stand (cheaper):** in *Settings → Lights*, set **Segments** on that strip
+     to the number of segments the Govee app shows for it (often 10–15 per strip; longer strips have more). Then tap ✎ on each console
+     and tap the segments that wrap that cube. Each tap blinks that segment so you can find it.
+     You can mix both setups.
+4. Pick a mode on the bottom bar: **Spotlight** (selected cube bright, others dim), **Solo**, **Match**, **Off**.
+
+> Segment control uses Govee's undocumented local "ptReal" command, which works on many RGBIC strips but
+> not every model. Tap a segment in the editor: if only that segment blinks, your strip supports it.
+> If not, use one strip per cube.
+
+## 5. Alexa
+*Settings → Alexa* must be on. Say **"Alexa, discover devices."** Each console appears as a smart plug
+named after its tile, plus **Game Lights** and **Attract Mode**. Then:
+"Alexa, turn on GameCube" · "Alexa, turn off game lights" · "Alexa, turn on attract mode".
+Renamed a console? Discover again. Tip: Alexa Routines give you custom phrases ("Alexa, it's Mario time" → turn on N64).
+
+## 6. Updating, restarting, resetting
+*Settings → System*:
+- **Check for updates / Update now** pulls the newest version from GitHub, installs it and restarts (about a minute).
+- **Restart app**, **Reload screen**, **Reboot Pi**, **Shut down**.
+- **Factory reset** puts names, badges, light assignments and preferences back to defaults.
+
+Your settings live in `data/config.json` (not in git), so updates never overwrite them.
+
+## Use it from your phone
+Open `http://<pi-address>:8080` on any device on your Wi-Fi. Uploading custom console logos is easiest from a phone or PC.
+
+## Themes
+11 built-in themes: six pixel-art era themes (Pixel Portal, 8-Bit Classic, 16-Bit Blast, Polygon Era, Neon Arcade,
+Y2K Chrome) and HD themes with painted backgrounds (Codec Ops, Ringworld, Colony Noir, High Roller, Crimson Moon).
+Add your own by dropping a folder into `themes/`:
+see [docs/THEMES.md](docs/THEMES.md), or ask Claude Code to "add a theme" (it has a skill for it).
+
+## Development (Windows/macOS/Linux)
+```bash
+python -m venv .venv
+```
+```bash
+.venv/Scripts/python -m pip install -r requirements-dev.txt
+```
+```bash
+.venv/Scripts/python -m pytest -q
+```
+Run with fake hardware (fake switch + fake 24-segment light strip), then open http://localhost:8080:
+```bash
+PIXELPORTAL_MOCK=1 PYTHONPATH=server PIXELPORTAL_DATA=data/dev .venv/Scripts/python -m pixelportal
+```
+Project notes for Claude Code are in [CLAUDE.md](CLAUDE.md).
+
+## Credits
+Fonts: SIL Open Font License (see `web/fonts/OFL-NOTICE.txt`). Console badges are original pixel art;
+console names are trademarks of their owners and are used only to label your own hardware.

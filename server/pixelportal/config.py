@@ -1,0 +1,149 @@
+"""Persistent configuration for Pixel Portal.
+
+Config lives in ``data/config.json`` (git-ignored). Every read is merged over
+DEFAULTS so older config files keep working when new fields are added —
+never remove or rename a field without a migration in ``_migrate``.
+"""
+from __future__ import annotations
+
+import copy
+import json
+import os
+import threading
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[2]
+DATA_DIR = Path(os.environ.get("PIXELPORTAL_DATA", ROOT / "data"))
+CONFIG_PATH = DATA_DIR / "config.json"
+UPLOADS_DIR = DATA_DIR / "uploads"
+WEB_DIR = ROOT / "web"
+THEMES_DIR = ROOT / "themes"
+CONSOLES_DIR = ROOT / "consoles"
+
+NUM_PORTS = 8
+
+# Default console on each input so a fresh install looks alive.
+_DEFAULT_CONSOLES = ["nes", "snes", "genesis", "n64", "ps1", "ps2", "gamecube", "xbox360"]
+_DEFAULT_NAMES = ["NES", "Super NES", "Genesis", "N64", "PlayStation", "PS2", "GameCube", "Xbox 360"]
+
+DEFAULTS: dict[str, Any] = {
+    "version": 1,
+    "switch": {
+        "host": "192.168.1.10",
+        "port": 5000,
+        "poll_seconds": 3,
+        # TESmart replies with the active input. Most units report it 0-based
+        # (input 1 -> 0x00); tools/tesmart_probe.py tells you which yours uses.
+        "response_zero_based": True,
+        "buzzer": True,
+    },
+    "ports": [
+        {
+            "name": _DEFAULT_NAMES[i],
+            "console": _DEFAULT_CONSOLES[i],
+            "image": None,          # uploaded logo filename in data/uploads, overrides the badge
+            "color": None,          # light/glow color; None = console's default color
+            "lights": [],           # Govee device ids lighting this cube
+            "hidden": False,
+        }
+        for i in range(NUM_PORTS)
+    ],
+    "lights": {
+        "enabled": True,
+        "mode": "spotlight",        # spotlight | solo | match | off
+        "brightness": 100,          # selected cube
+        "dim_brightness": 15,       # other cubes in spotlight mode
+        "ambient": "#3a2a80",       # other cubes' color in spotlight mode
+        "attract_minutes": 10,      # 0 = never
+        "devices": {},              # id -> {"ip", "sku", "name"} from discovery
+    },
+    "alexa": {
+        "enabled": True,
+        "base_port": 52000,
+        "extra_devices": True,      # "Game Lights" + "Attract Mode" switches
+    },
+    "ui": {
+        "theme": "pixel-portal",
+        "sounds": True,
+        "volume": 60,
+        "screensaver_minutes": 5,   # 0 = never
+        "columns": 4,
+        "badge_style": "theme",     # theme | classic | <pixel style> | modern-card | modern-glass | modern-minimal
+    },
+    "system": {
+        "update_remote": "origin",
+        "update_branch": "main",
+    },
+}
+
+
+def _deep_merge(base: dict, over: dict) -> dict:
+    out = copy.deepcopy(base)
+    for k, v in (over or {}).items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict) and k != "devices":
+            out[k] = _deep_merge(out[k], v)
+        else:
+            out[k] = copy.deepcopy(v)
+    return out
+
+
+def _migrate(cfg: dict) -> dict:
+    ports = cfg.get("ports") or []
+    fixed = []
+    for i in range(NUM_PORTS):
+        p = ports[i] if i < len(ports) and isinstance(ports[i], dict) else {}
+        fixed.append(_deep_merge(DEFAULTS["ports"][i], p))
+    cfg["ports"] = fixed
+    return cfg
+
+
+class Config:
+    """Thread-safe JSON config with defaults merged on load."""
+
+    def __init__(self, path: Path = CONFIG_PATH):
+        self.path = Path(path)
+        self._lock = threading.Lock()
+        self.data = self._load()
+
+    def _load(self) -> dict:
+        raw: dict = {}
+        if self.path.exists():
+            try:
+                raw = json.loads(self.path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                backup = self.path.with_suffix(".broken.json")
+                try:
+                    self.path.replace(backup)
+                except OSError:
+                    pass
+        return _migrate(_deep_merge(DEFAULTS, raw))
+
+    def save(self) -> None:
+        with self._lock:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(self.data, indent=2), encoding="utf-8")
+            tmp.replace(self.path)
+
+    def update_section(self, section: str, values: dict) -> dict:
+        if section not in DEFAULTS or not isinstance(DEFAULTS[section], dict):
+            raise KeyError(section)
+        allowed = DEFAULTS[section].keys()
+        for k, v in values.items():
+            if k in allowed:
+                self.data[section][k] = v
+        self.save()
+        return self.data[section]
+
+    def update_port(self, index: int, values: dict) -> dict:
+        port = self.data["ports"][index]
+        for k, v in values.items():
+            if k in DEFAULTS["ports"][0]:
+                port[k] = v
+        self.save()
+        return port
+
+    def reset(self) -> None:
+        self.data = copy.deepcopy(DEFAULTS)
+        self.save()

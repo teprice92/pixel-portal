@@ -1,0 +1,107 @@
+{
+  "name": "Y2K Chrome",
+  "tagline": "Translucent plastic. Blinking blue lights. The future is now.",
+  "extends": "pixel-portal",
+  "order": 50,
+  "badges": "chrome",
+  "colors": {
+    "bg": "#0a1420",
+    "panel": "#1b2a3c",
+    "panel2": "#2c4560",
+    "fg": "#f2f8ff",
+    "muted": "#a9bdd3",
+    "accent": "#9cff2e",
+    "accent2": "#3aa0ff",
+    "accentFg": "#0c1a00",
+    "line": "#4d6d8f",
+    "glow": "#9cff2e"
+  },
+  "fonts": {
+    "display": "Audiowide",
+    "body": "Exo 2",
+    "nameSize": 20
+  },
+  "type": {
+    "caps": false,
+    "tracking": 0.02,
+    "weight": 400
+  },
+  "shape": {
+    "radius": 24,
+    "border": 1,
+    "tileStyle": "glass"
+  },
+  "background": {
+    "image": "bg.svg",
+    "gradient": "radial-gradient(circle at 80% 10%, #2c6aa8 0%, #0a1420 55%)",
+    "overlay": "none",
+    "drift": true
+  },
+  "particles": {
+    "kind": "bubbles",
+    "colors": [
+      "#9cff2e",
+      "#3aa0ff",
+      "#ffffff"
+    ],
+    "density": 1
+  },
+  "sounds": {
+    "wave": "sine",
+    "volume": 1.2,
+    "select": [
+      [
+        880,
+        0.12,
+        0
+      ],
+      [
+        1320,
+        0.12,
+        90
+      ],
+      [
+        1760,
+        0.3,
+        180
+      ]
+    ],
+    "tap": [
+      [
+        1320,
+        0.05,
+        0
+      ]
+    ],
+    "boot": [
+      [
+        523,
+        0.3,
+        0
+      ],
+      [
+        784,
+        0.3,
+        250
+      ],
+      [
+        1047,
+        0.3,
+        500
+      ],
+      [
+        1568,
+        0.8,
+        750
+      ]
+    ]
+  },
+  "lights": {
+    "ambient": "#103050"
+  },
+  "copy": {
+    "switchVerb": "Booting",
+    "selectedText": "Now playing",
+    "bootText": "Touch to wake"
+  }
+}

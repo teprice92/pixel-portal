@@ -1,0 +1,106 @@
+{
+  "name": "16-Bit Blast",
+  "tagline": "Blast processing. Mode 7 dreams.",
+  "extends": "pixel-portal",
+  "order": 20,
+  "badges": "vapor",
+  "colors": {
+    "bg": "#120a2e",
+    "panel": "#2b1d5c",
+    "panel2": "#46308f",
+    "fg": "#ffffff",
+    "muted": "#c3b5ff",
+    "accent": "#00d1b2",
+    "accent2": "#ff5fa2",
+    "accentFg": "#06121a",
+    "line": "#5a46a8",
+    "glow": "#00d1b2"
+  },
+  "fonts": {
+    "display": "Bungee",
+    "body": "Exo 2",
+    "nameSize": 20
+  },
+  "type": {
+    "caps": true,
+    "tracking": 0.02,
+    "weight": 400
+  },
+  "shape": {
+    "radius": 18,
+    "border": 3,
+    "tileStyle": "bevel"
+  },
+  "background": {
+    "image": null,
+    "gradient": "linear-gradient(180deg, #120a2e 0%, #2b1060 45%, #ff5fa2 46%, #2b1060 47%, #120a2e 100%)",
+    "overlay": "grid",
+    "drift": true
+  },
+  "particles": {
+    "kind": "stars",
+    "colors": [
+      "#ffffff",
+      "#00d1b2"
+    ],
+    "density": 1
+  },
+  "sounds": {
+    "wave": "sawtooth",
+    "volume": 0.6,
+    "select": [
+      [
+        440,
+        0.05,
+        0
+      ],
+      [
+        880,
+        0.05,
+        50
+      ],
+      [
+        1760,
+        0.15,
+        100
+      ]
+    ],
+    "tap": [
+      [
+        1200,
+        0.025,
+        0
+      ]
+    ],
+    "boot": [
+      [
+        262,
+        0.12,
+        0
+      ],
+      [
+        392,
+        0.12,
+        120
+      ],
+      [
+        523,
+        0.12,
+        240
+      ],
+      [
+        784,
+        0.35,
+        360
+      ]
+    ]
+  },
+  "lights": {
+    "ambient": "#2b1060"
+  },
+  "copy": {
+    "switchVerb": "Blasting into",
+    "selectedText": "Now playing",
+    "bootText": "Push start button"
+  }
+}

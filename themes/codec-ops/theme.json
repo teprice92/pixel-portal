@@ -1,0 +1,113 @@
+{
+  "name": "Codec Ops",
+  "tagline": "Snow on the harbor. Stay out of the searchlight.",
+  "extends": "pixel-portal",
+  "order": 100,
+  "badges": "phosphor",
+  "colors": {
+    "bg": "#040b0a",
+    "panel": "#0b1a17",
+    "panel2": "#12302a",
+    "fg": "#e8fff5",
+    "muted": "#9ed1bd",
+    "accent": "#3dff8f",
+    "accent2": "#7fd6ff",
+    "accentFg": "#00240f",
+    "danger": "#ff5a4d",
+    "line": "#21564a",
+    "glow": "#3dff8f"
+  },
+  "fonts": {
+    "display": "VT323",
+    "body": "Exo 2",
+    "nameSize": 28
+  },
+  "type": {
+    "caps": true,
+    "tracking": 0.08,
+    "weight": 400
+  },
+  "shape": {
+    "radius": 4,
+    "border": 2,
+    "tileStyle": "glass"
+  },
+  "background": {
+    "image": "bg.webp",
+    "gradient": "#040b0a",
+    "overlay": "scanlines",
+    "drift": true,
+    "dim": 40
+  },
+  "particles": {
+    "kind": "snow",
+    "colors": [
+      "#ffffff",
+      "#cfefff"
+    ],
+    "density": 1
+  },
+  "sounds": {
+    "wave": "square",
+    "volume": 0.7,
+    "select": [
+      [
+        1397,
+        0.05,
+        0
+      ],
+      [
+        1397,
+        0.05,
+        90
+      ],
+      [
+        1397,
+        0.05,
+        180
+      ],
+      [
+        1865,
+        0.18,
+        300
+      ]
+    ],
+    "tap": [
+      [
+        1200,
+        0.025,
+        0
+      ]
+    ],
+    "boot": [
+      [
+        880,
+        0.06,
+        0
+      ],
+      [
+        880,
+        0.06,
+        120
+      ],
+      [
+        1175,
+        0.06,
+        240
+      ],
+      [
+        1397,
+        0.3,
+        360
+      ]
+    ]
+  },
+  "lights": {
+    "ambient": "#062a1a"
+  },
+  "copy": {
+    "switchVerb": "Infiltrating",
+    "selectedText": "Mission active",
+    "bootText": "Awaiting orders"
+  }
+}

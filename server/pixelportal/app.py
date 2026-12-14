@@ -1,0 +1,534 @@
+"""Pixel Portal web server: REST + WebSocket API and static touch UI."""
+from __future__ import annotations
+
+import asyncio
+import base64
+import contextlib
+import json
+import logging
+import os
+import re
+import time
+import uuid
+from pathlib import Path
+
+from fastapi import Body, FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from . import system
+from .alexa import AlexaHub, VirtualDevice
+from .config import CONSOLES_DIR, NUM_PORTS, THEMES_DIR, UPLOADS_DIR, WEB_DIR, Config
+from .govee import GoveeLan
+from .govee import MAX_SEGMENTS
+from .lights import MODES, LightEngine, parse_target
+from .mocks import FakeTesmartServer, MockGovee
+from .tesmart import TesmartSwitch
+
+log = logging.getLogger("pixelportal")
+MOCK = os.environ.get("PIXELPORTAL_MOCK") == "1"
+ALLOWED_UPLOADS = {"png", "jpg", "jpeg", "webp", "gif", "svg"}
+HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def load_consoles() -> list[dict]:
+    try:
+        return json.loads((CONSOLES_DIR / "consoles.json").read_text(encoding="utf-8"))["consoles"]
+    except (OSError, ValueError, KeyError):
+        return []
+
+
+def load_themes() -> list[dict]:
+    themes = []
+    for path in sorted(THEMES_DIR.glob("*/theme.json")):
+        try:
+            t = json.loads(path.read_text(encoding="utf-8"))
+        except ValueError as exc:
+            log.warning("bad theme %s: %s", path, exc)
+            continue
+        t["id"] = path.parent.name
+        t["hasCss"] = (path.parent / "theme.css").exists()
+        # Hand-made per-theme badges: themes/<id>/badges/<console id>.(svg|png|webp)
+        bdir = path.parent / "badges"
+        t["badgeFiles"] = {p.stem: p.name for p in bdir.iterdir()
+                           if p.suffix.lower() in (".svg", ".png", ".webp")} if bdir.is_dir() else {}
+        themes.append(t)
+    return themes
+
+
+class Hub:
+    def __init__(self) -> None:
+        self.cfg = Config()
+        self.consoles = {c["id"]: c for c in load_consoles()}
+        sw = self.cfg.data["switch"]
+        self.switch = TesmartSwitch(sw["host"], sw["port"], sw["response_zero_based"])
+        self.govee = MockGovee() if MOCK else GoveeLan()
+        self.lights = LightEngine(self.govee, lambda: self.cfg.data, self.port_color)
+        self.alexa = AlexaHub()
+        self.fake_switch: FakeTesmartServer | None = None
+        self.active: int | None = None
+        self.clients: set[WebSocket] = set()
+        self.last_activity = time.monotonic()
+        self.tasks: list[asyncio.Task] = []
+
+    # ---- helpers -------------------------------------------------------
+    def port_color(self, index: int | None) -> str:
+        if not index:
+            return self.cfg.data["lights"]["ambient"]
+        port = self.cfg.data["ports"][index - 1]
+        if port.get("color"):
+            return port["color"]
+        return self.consoles.get(port.get("console") or "", {}).get("color", "#ffffff")
+
+    def touch(self) -> None:
+        self.last_activity = time.monotonic()
+        if self.lights.attract_running:
+            asyncio.create_task(self.lights.apply(self.active))
+
+    def state(self) -> dict:
+        d = self.cfg.data
+        return {
+            "type": "state",
+            "active": self.active,
+            "ports": d["ports"],
+            "switch": {"online": self.switch.connected, "host": d["switch"]["host"], "port": d["switch"]["port"],
+                       "error": self.switch.last_error, "buzzer": d["switch"]["buzzer"],
+                       "response_zero_based": d["switch"]["response_zero_based"]},
+            "lights": {k: v for k, v in d["lights"].items()},
+            "attract": self.lights.attract_running,
+            "alexa": {"enabled": d["alexa"]["enabled"], "running": self.alexa.running, "ip": self.alexa.ip,
+                      "error": self.alexa.last_error, "names": [v.name for v in self.alexa.devices.values()]},
+            "ui": d["ui"],
+            "system": d["system"],
+            "mock": MOCK,
+        }
+
+    async def broadcast(self, msg: dict | None = None) -> None:
+        payload = json.dumps(msg or self.state())
+        for ws in list(self.clients):
+            try:
+                await ws.send_text(payload)
+            except Exception:  # noqa: BLE001
+                self.clients.discard(ws)
+
+    # ---- actions -------------------------------------------------------
+    async def select(self, index: int, source: str = "touch") -> None:
+        if not 1 <= index <= NUM_PORTS:
+            raise ValueError("bad port")
+        self.touch()
+        try:
+            await self.switch.switch(index)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("switch failed: %s", exc)
+            await self.broadcast()
+            raise
+        self.active = index
+        await self.broadcast()
+        await self.broadcast({"type": "selected", "port": index, "source": source})
+        asyncio.create_task(self.lights.apply(index))
+
+    async def sync_alexa(self) -> None:
+        a = self.cfg.data["alexa"]
+        if not a["enabled"]:
+            await self.alexa.stop()
+            return
+        await self.alexa.start()
+        if not self.alexa.running:
+            return
+        base = int(a["base_port"])
+        devs: list[VirtualDevice] = []
+        for i, port in enumerate(self.cfg.data["ports"], start=1):
+            name = (port.get("name") or "").strip()
+            if not name or port.get("hidden"):
+                continue
+
+            async def on_change(on: bool, i=i) -> None:
+                if on:
+                    await self.select(i, source="alexa")
+
+            devs.append(VirtualDevice(f"port{i}", name, base + i, on_change, lambda i=i: self.active == i))
+        if a.get("extra_devices"):
+            async def lights_change(on: bool) -> None:
+                self.cfg.update_section("lights", {"enabled": on})
+                await self.lights.apply(self.active)
+                await self.broadcast()
+
+            async def attract_change(on: bool) -> None:
+                if on:
+                    self.lights.start_attract()
+                else:
+                    await self.lights.apply(self.active)
+                await self.broadcast()
+
+            devs.append(VirtualDevice("lights", "Game Lights", base + 20, lights_change,
+                                      lambda: bool(self.cfg.data["lights"]["enabled"])))
+            devs.append(VirtualDevice("attract", "Attract Mode", base + 21, attract_change,
+                                      lambda: self.lights.attract_running))
+        await self.alexa.sync(devs)
+
+    # ---- background loops ----------------------------------------------
+    async def poll_loop(self) -> None:
+        while True:
+            was = (self.active, self.switch.connected)
+            try:
+                current = await self.switch.query()
+                if current and current != self.active:
+                    self.active = current
+                    asyncio.create_task(self.lights.apply(current))
+            except Exception:  # noqa: BLE001
+                pass
+            if (self.active, self.switch.connected) != was:
+                await self.broadcast()
+            await asyncio.sleep(max(1, float(self.cfg.data["switch"]["poll_seconds"])))
+
+    async def idle_loop(self) -> None:
+        while True:
+            await asyncio.sleep(15)
+            minutes = float(self.cfg.data["lights"].get("attract_minutes") or 0)
+            if minutes and not self.lights.attract_running and time.monotonic() - self.last_activity > minutes * 60:
+                self.lights.start_attract()
+                await self.broadcast()
+
+    async def start(self) -> None:
+        if MOCK:
+            self.fake_switch = await FakeTesmartServer().start()
+            self.switch.configure("127.0.0.1", self.fake_switch.port, True)
+            if not self.cfg.data["lights"]["devices"]:
+                # Demo setup: one segmented RGBIC strip wrapping every cube,
+                # 3 segments per cube (the budget option), plus spare strips.
+                devs = {d["id"]: dict(d) for d in self.govee.devices}
+                strip = self.govee.devices[0]["id"]
+                devs[strip].update(name="Stand strip (RGBIC)", sku="H61A2", segments=24)
+                self.cfg.data["lights"]["devices"] = devs
+                for i, port in enumerate(self.cfg.data["ports"]):
+                    port["lights"] = [f"{strip}#{3 * i + k}" for k in (1, 2, 3)]
+        self.tasks = [asyncio.create_task(self.poll_loop()), asyncio.create_task(self.idle_loop())]
+        with contextlib.suppress(Exception):
+            await self.sync_alexa()
+
+    async def stop(self) -> None:
+        for t in self.tasks:
+            t.cancel()
+        await self.lights.stop_attract()
+        await self.alexa.stop()
+        await self.switch.close()
+        await self.govee.close()
+        if self.fake_switch:
+            await self.fake_switch.stop()
+
+
+hub = Hub()
+
+
+@contextlib.asynccontextmanager
+async def lifespan(_app: FastAPI):
+    await hub.start()
+    yield
+    await hub.stop()
+
+
+app = FastAPI(title="Pixel Portal", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def no_scripts_in_uploads(request, call_next):
+    resp = await call_next(request)
+    if request.url.path.startswith("/uploads/"):
+        resp.headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'"
+    elif request.url.path.endswith((".html", "/", ".js", ".css", ".json")):
+        resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
+def _err(exc: Exception, status: int = 502) -> HTTPException:
+    return HTTPException(status, detail=str(exc) or type(exc).__name__)
+
+
+# ---- state & switching ---------------------------------------------------
+@app.get("/api/state")
+async def get_state():
+    return hub.state()
+
+
+@app.post("/api/select/{index}")
+async def select(index: int):
+    try:
+        await hub.select(index)
+    except ValueError as exc:
+        raise _err(exc, 400)
+    except Exception as exc:  # noqa: BLE001
+        raise _err(exc)
+    return {"ok": True, "active": hub.active}
+
+
+@app.post("/api/activity")
+async def activity():
+    hub.touch()
+    return {"ok": True}
+
+
+@app.put("/api/ports/{index}")
+async def update_port(index: int, body: dict = Body(...)):
+    if not 1 <= index <= NUM_PORTS:
+        raise HTTPException(404)
+    clean: dict = {}
+    if "name" in body:
+        clean["name"] = str(body["name"])[:24].strip() or f"Input {index}"
+    if "console" in body:
+        clean["console"] = body["console"] if body["console"] in hub.consoles or body["console"] is None else None
+    if "image" in body:
+        img = body["image"]
+        clean["image"] = img if img is None or (UPLOADS_DIR / str(img)).exists() else None
+    if "color" in body:
+        clean["color"] = body["color"] if body["color"] is None or HEX_RE.match(str(body["color"])) else None
+    if "lights" in body and isinstance(body["lights"], list):
+        known = hub.cfg.data["lights"]["devices"]
+
+        def ok(target: str) -> bool:
+            dev, seg = parse_target(str(target))
+            if dev not in known:
+                return False
+            return seg is None or 1 <= seg <= int(known[dev].get("segments") or 0)
+
+        clean["lights"] = list(dict.fromkeys(str(t) for t in body["lights"] if ok(t)))
+    if "hidden" in body:
+        clean["hidden"] = bool(body["hidden"])
+    hub.cfg.update_port(index - 1, clean)
+    await hub.broadcast()
+    asyncio.create_task(hub.lights.apply(hub.active))
+    if "name" in clean or "hidden" in clean:
+        asyncio.create_task(hub.sync_alexa())
+    return hub.cfg.data["ports"][index - 1]
+
+
+@app.post("/api/upload")
+async def upload(body: dict = Body(...)):
+    m = re.match(r"^data:image/([a-z+]+);base64,(.+)$", str(body.get("data", "")), re.S)
+    if not m:
+        raise HTTPException(400, "Expected an image data URL")
+    ext = {"svg+xml": "svg", "jpeg": "jpg"}.get(m.group(1), m.group(1))
+    if ext not in ALLOWED_UPLOADS:
+        raise HTTPException(400, "Use PNG, JPG, WEBP, GIF or SVG")
+    raw = base64.b64decode(m.group(2))
+    if len(raw) > 4 * 1024 * 1024:
+        raise HTTPException(400, "Image must be under 4 MB")
+    UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+    name = f"{uuid.uuid4().hex[:12]}.{ext}"
+    (UPLOADS_DIR / name).write_bytes(raw)
+    return {"file": name, "url": f"/uploads/{name}"}
+
+
+# ---- settings ------------------------------------------------------------
+@app.put("/api/settings/{section}")
+async def update_settings(section: str, body: dict = Body(...)):
+    if section not in ("switch", "lights", "alexa", "ui", "system"):
+        raise HTTPException(404)
+    if section == "lights" and "mode" in body and body["mode"] not in MODES:
+        raise HTTPException(400, "bad mode")
+    if section == "lights" and "devices" in body:
+        body.pop("devices")
+    hub.cfg.update_section(section, body)
+    hub.touch()
+    if section == "switch":
+        sw = hub.cfg.data["switch"]
+        if not MOCK:
+            hub.switch.configure(sw["host"], int(sw["port"]), bool(sw["response_zero_based"]))
+        if "buzzer" in body:
+            with contextlib.suppress(Exception):
+                await hub.switch.set_buzzer(bool(body["buzzer"]))
+    if section == "lights":
+        asyncio.create_task(hub.lights.apply(hub.active))
+    if section == "alexa":
+        asyncio.create_task(hub.sync_alexa())
+    await hub.broadcast()
+    return hub.cfg.data[section]
+
+
+@app.post("/api/switch/test")
+async def switch_test():
+    try:
+        current = await hub.switch.query()
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "message": f"Can't reach the switch: {exc or type(exc).__name__}"}
+    await hub.broadcast()
+    return {"ok": True, "message": f"Connected — the switch is on input {current}." if current
+            else "Connected, but the switch didn't report its input."}
+
+
+@app.post("/api/lights/discover")
+async def lights_discover():
+    try:
+        found = await hub.govee.discover()
+    except OSError as exc:
+        raise _err(exc)
+    devices = hub.cfg.data["lights"]["devices"]
+    for d in found:
+        prev = devices.get(d["id"], {})
+        devices[d["id"]] = {**d, "name": prev.get("name", d["name"])}
+    hub.cfg.save()
+    await hub.broadcast()
+    return {"found": len(found), "devices": devices}
+
+
+@app.put("/api/lights/devices/{dev_id}")
+async def rename_device(dev_id: str, body: dict = Body(...)):
+    devices = hub.cfg.data["lights"]["devices"]
+    if dev_id not in devices:
+        raise HTTPException(404)
+    if "name" in body:
+        devices[dev_id]["name"] = str(body["name"])[:24]
+    if "segments" in body:
+        n = max(0, min(MAX_SEGMENTS, int(body["segments"] or 0)))
+        devices[dev_id]["segments"] = n
+        for port in hub.cfg.data["ports"]:  # drop segment targets past the new count
+            def keep(t: str) -> bool:
+                dev, seg = parse_target(t)
+                return dev != dev_id or seg is None or seg <= n
+
+            port["lights"] = [t for t in port["lights"] if keep(t)]
+    hub.cfg.save()
+    asyncio.create_task(hub.lights.apply(hub.active, force=True))
+    await hub.broadcast()
+    return devices[dev_id]
+
+
+@app.delete("/api/lights/devices/{dev_id}")
+async def forget_device(dev_id: str):
+    hub.cfg.data["lights"]["devices"].pop(dev_id, None)
+    for port in hub.cfg.data["ports"]:
+        port["lights"] = [t for t in port["lights"] if parse_target(t)[0] != dev_id]
+    hub.cfg.save()
+    await hub.broadcast()
+    return {"ok": True}
+
+
+@app.post("/api/lights/identify/{dev_id}")
+async def identify(dev_id: str, segment: int | None = None):
+    asyncio.create_task(hub.lights.identify(dev_id, segment))
+    return {"ok": True}
+
+
+@app.post("/api/lights/attract")
+async def attract(body: dict = Body(...)):
+    if body.get("on"):
+        hub.lights.start_attract()
+    else:
+        hub.touch()
+        await hub.lights.apply(hub.active)
+    await hub.broadcast()
+    return {"attract": hub.lights.attract_running}
+
+
+@app.get("/api/lights/debug")
+async def lights_debug():
+    if isinstance(hub.govee, MockGovee):
+        return {"state": hub.govee.state, "log": hub.govee.log[-40:]}
+    return {"mock": False}
+
+
+# ---- catalog ---------------------------------------------------------------
+@app.get("/api/themes")
+async def themes():
+    return load_themes()
+
+
+@app.get("/api/consoles")
+async def consoles():
+    return list(hub.consoles.values())
+
+
+@app.get("/api/badge-styles")
+async def badge_styles():
+    root = CONSOLES_DIR / "badges"
+    return sorted(p.name for p in root.iterdir() if p.is_dir())
+
+
+# ---- system ----------------------------------------------------------------
+@app.get("/api/system/version")
+async def sys_version():
+    return {**await system.version(), "platform": system.sys.platform, "mock": MOCK}
+
+
+@app.post("/api/system/check-update")
+async def sys_check():
+    s = hub.cfg.data["system"]
+    return await system.check(s["update_remote"], s["update_branch"])
+
+
+@app.post("/api/system/update")
+async def sys_update():
+    s = hub.cfg.data["system"]
+    result = await system.apply_update(s["update_remote"], s["update_branch"])
+    if result.get("updated"):
+        await hub.broadcast({"type": "restarting", "reason": "update"})
+        system.schedule_restart(1.5)
+    return result
+
+
+@app.post("/api/system/restart")
+async def sys_restart():
+    await hub.broadcast({"type": "restarting", "reason": "restart"})
+    system.schedule_restart(0.8)
+    return {"ok": True, "message": "Restarting…"}
+
+
+@app.post("/api/system/reload-screens")
+async def sys_reload():
+    await hub.broadcast({"type": "reload"})
+    return {"ok": True}
+
+
+@app.post("/api/system/reboot")
+async def sys_reboot():
+    result = await system.reboot()
+    if result["ok"]:
+        await hub.broadcast({"type": "restarting", "reason": "reboot"})
+    return result
+
+
+@app.post("/api/system/shutdown")
+async def sys_shutdown():
+    result = await system.shutdown()
+    if result["ok"]:
+        await hub.broadcast({"type": "restarting", "reason": "shutdown"})
+    return result
+
+
+@app.post("/api/system/factory-reset")
+async def sys_reset(body: dict = Body(...)):
+    if body.get("confirm") != "RESET":
+        raise HTTPException(400, "Send {\"confirm\": \"RESET\"}")
+    hub.cfg.reset()
+    await hub.lights.apply(hub.active, force=True)
+    asyncio.create_task(hub.sync_alexa())
+    await hub.broadcast()
+    return {"ok": True, "message": "Settings reset to defaults."}
+
+
+# ---- websocket ---------------------------------------------------------------
+@app.websocket("/ws")
+async def ws(socket: WebSocket):
+    await socket.accept()
+    hub.clients.add(socket)
+    try:
+        await socket.send_text(json.dumps(hub.state()))
+        while True:
+            msg = await socket.receive_text()
+            if msg == "ping":
+                await socket.send_text('{"type":"pong"}')
+    except WebSocketDisconnect:
+        pass
+    finally:
+        hub.clients.discard(socket)
+
+
+@app.exception_handler(HTTPException)
+async def http_error(_req, exc: HTTPException):
+    return JSONResponse({"ok": False, "message": exc.detail}, status_code=exc.status_code)
+
+
+UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+app.mount("/themes", StaticFiles(directory=THEMES_DIR), name="themes")
+app.mount("/consoles", StaticFiles(directory=CONSOLES_DIR), name="consoles")
+app.mount("/uploads", StaticFiles(directory=UPLOADS_DIR), name="uploads")
+app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")

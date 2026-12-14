@@ -1,0 +1,25 @@
+import importlib.util
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("validate_themes", Path(__file__).parents[1] / "tools" / "validate_themes.py")
+vt = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(vt)
+
+
+def test_every_theme_is_valid():
+    themes = vt.load_all()
+    assert "pixel-portal" in themes
+    for tid in themes:
+        errors, _ = vt.check(tid, themes)
+        assert not errors, f"{tid}: {errors}"
+
+
+def test_every_console_has_a_badge():
+    import json
+    root = Path(__file__).parents[1]
+    consoles = json.loads((root / "consoles" / "consoles.json").read_text())["consoles"]
+    for c in consoles:
+        assert (root / "consoles" / "badges" / f"{c['id']}.svg").exists(), c["id"]
+        for style in (root / "consoles" / "badges").iterdir():
+            if style.is_dir():
+                assert (style / f"{c['id']}.svg").exists(), f"{style.name}/{c['id']}"

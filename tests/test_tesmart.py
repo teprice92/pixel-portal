@@ -1,0 +1,67 @@
+import asyncio
+
+import pytest
+
+from pixelportal import tesmart
+from pixelportal.mocks import FakeTesmartServer
+
+
+def test_frames_are_exact_bytes():
+    assert tesmart.switch_frame(1) == bytes.fromhex("AABB030101EE")
+    assert tesmart.switch_frame(8) == bytes.fromhex("AABB030108EE")
+    assert tesmart.query_frame() == bytes.fromhex("AABB031000EE")
+    assert tesmart.buzzer_frame(False) == bytes.fromhex("AABB030200EE")
+    assert tesmart.led_timeout_frame(30) == bytes.fromhex("AABB03031EEE")
+
+
+def test_bad_values_rejected():
+    with pytest.raises(ValueError):
+        tesmart.switch_frame(0)
+    with pytest.raises(ValueError):
+        tesmart.led_timeout_frame(5)
+
+
+def test_parse_status_zero_and_one_based():
+    reply = bytes.fromhex("AABB031102EE")
+    assert tesmart.parse_status(reply, zero_based=True) == 3
+    assert tesmart.parse_status(reply, zero_based=False) == 2
+    # Noise before and two replies: last one wins
+    assert tesmart.parse_status(b"\x00\x01" + reply + bytes.fromhex("AABB031105EE")) == 6
+    assert tesmart.parse_status(b"garbage") is None
+
+
+def test_switch_and_query_round_trip():
+    async def go():
+        fake = await FakeTesmartServer().start()
+        sw = tesmart.TesmartSwitch("127.0.0.1", fake.port)
+        await sw.switch(5)
+        assert await sw.query() == 5
+        assert fake.received[0] == tesmart.switch_frame(5)
+        await sw.close()
+        await fake.stop()
+    asyncio.run(go())
+
+
+def test_reconnects_after_switch_restarts():
+    async def go():
+        fake = await FakeTesmartServer().start()
+        port = fake.port
+        sw = tesmart.TesmartSwitch("127.0.0.1", port)
+        await sw.switch(2)
+        await fake.stop()
+        await asyncio.sleep(0.05)
+        fake2 = await FakeTesmartServer(port=port).start()
+        fake2.active = 7
+        assert await sw.query() == 7
+        await sw.close()
+        await fake2.stop()
+    asyncio.run(go())
+
+
+def test_unreachable_switch_raises():
+    async def go():
+        sw = tesmart.TesmartSwitch("127.0.0.1", 1, timeout=0.5)
+        with pytest.raises((OSError, asyncio.TimeoutError)):
+            await sw.query()
+        assert not sw.connected and sw.last_error
+    asyncio.run(go())

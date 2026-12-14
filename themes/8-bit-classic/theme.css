@@ -1,0 +1,4 @@
+/* Loaded only while 8-Bit Classic is active: chunky pixel shadows. */
+.btn, .seg { box-shadow: 4px 4px 0 #000; }
+.brand h1 { text-shadow: 3px 3px 0 #000; }
+.tile .name { text-shadow: 2px 2px 0 #000; }

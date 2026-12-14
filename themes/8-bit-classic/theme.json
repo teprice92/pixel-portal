@@ -1,0 +1,26 @@
+{
+  "name": "8-Bit Classic",
+  "tagline": "Blow on the cartridge. Press power.",
+  "extends": "pixel-portal",
+  "order": 10,
+  "colors": {
+    "bg": "#1c1c1c", "panel": "#3a3a3a", "panel2": "#5a5a5a", "fg": "#f2f2f2", "muted": "#b0b0b0",
+    "accent": "#e4002b", "accent2": "#fcd000", "accentFg": "#ffffff", "line": "#111111", "glow": "#e4002b"
+  },
+  "fonts": { "display": "Press Start 2P", "body": "Silkscreen", "nameSize": 14 },
+  "shape": { "radius": 2, "border": 4, "tileStyle": "cartridge" },
+  "background": {
+    "image": null,
+    "gradient": "repeating-linear-gradient(0deg, #232323 0 8px, #1c1c1c 8px 16px)",
+    "overlay": "crt", "drift": false
+  },
+  "particles": { "kind": "coins", "colors": ["#fcd000"], "density": 1 },
+  "sounds": {
+    "wave": "square",
+    "select": [[988, 0.06, 0], [1319, 0.25, 60]],
+    "tap": [[660, 0.03, 0]],
+    "boot": [[660, 0.08, 0], [660, 0.08, 150], [660, 0.08, 300], [523, 0.08, 420], [660, 0.1, 500], [784, 0.25, 650]]
+  },
+  "lights": { "ambient": "#401010" },
+  "copy": { "switchVerb": "Loading", "selectedText": "Player 1", "bootText": "Press start" }
+}

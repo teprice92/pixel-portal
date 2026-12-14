@@ -1,0 +1,5 @@
+All fonts in this folder are licensed under the SIL Open Font License 1.1
+(https://openfontlicense.org) and come from https://github.com/google/fonts:
+Press Start 2P (CodeMan38), VT323 (Peter Hull), Silkscreen (Jason Kottke),
+Orbitron (Matt McInerney), Exo 2 (Natanael Gama), Bungee (David Jonathan Ross),
+Russo One (Jovanny Lemonad), Audiowide (Astigmatic), Monoton (Vernon Adams).

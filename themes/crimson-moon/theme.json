@@ -1,0 +1,113 @@
+{
+  "name": "Crimson Moon",
+  "tagline": "Steel, spirits and a blood-red sky.",
+  "extends": "pixel-portal",
+  "order": 140,
+  "badges": "ink",
+  "colors": {
+    "bg": "#090405",
+    "panel": "#1c0b0d",
+    "panel2": "#2e1215",
+    "fg": "#fff2ec",
+    "muted": "#dcaea4",
+    "accent": "#ff3b2f",
+    "accent2": "#5fc8ff",
+    "accentFg": "#ffffff",
+    "danger": "#ff7a4d",
+    "line": "#5e2222",
+    "glow": "#ff3b2f"
+  },
+  "fonts": {
+    "display": "Russo One",
+    "body": "Exo 2",
+    "nameSize": 20
+  },
+  "type": {
+    "caps": true,
+    "tracking": 0.1,
+    "weight": 400
+  },
+  "shape": {
+    "radius": 4,
+    "border": 2,
+    "tileStyle": "glass"
+  },
+  "background": {
+    "image": "bg.webp",
+    "gradient": "#090405",
+    "overlay": "none",
+    "drift": true,
+    "dim": 45
+  },
+  "particles": {
+    "kind": "petals",
+    "colors": [
+      "#ff8fb1",
+      "#ffb3c8",
+      "#ff5f87"
+    ],
+    "density": 1
+  },
+  "sounds": {
+    "wave": "triangle",
+    "select": [
+      [
+        587,
+        0.12,
+        0
+      ],
+      [
+        659,
+        0.12,
+        110
+      ],
+      [
+        880,
+        0.12,
+        220
+      ],
+      [
+        988,
+        0.35,
+        330
+      ]
+    ],
+    "tap": [
+      [
+        1175,
+        0.04,
+        0
+      ]
+    ],
+    "boot": [
+      [
+        294,
+        0.3,
+        0
+      ],
+      [
+        440,
+        0.3,
+        250
+      ],
+      [
+        587,
+        0.3,
+        500
+      ],
+      [
+        880,
+        0.8,
+        750
+      ]
+    ]
+  },
+  "lights": {
+    "ambient": "#300505"
+  },
+  "copy": {
+    "switchVerb": "Drawing steel for",
+    "selectedText": "In battle",
+    "bootText": "Touch to unsheathe"
+  }
+}

@@ -1,0 +1,235 @@
+// Pixel Portal main screen: console grid, dock, live state over WebSocket.
+import { ThemeEngine } from "./theme-engine.js";
+import { setParticles } from "./particles.js";
+import { configure as configureSound, themeSound } from "./sounds.js";
+import { $, $$, api, h, toast } from "./ui.js";
+import { openEditor, openSettings, openThemes } from "./sheets.js";
+import { badgeEl, resolveStyle } from "./badges.js";
+
+export const app = {
+  state: null,
+  consoles: new Map(),
+  engine: new ThemeEngine(),
+  logo: "",
+};
+
+// ---------- rendering ----------
+export function consoleOf(port) {
+  return app.consoles.get(port.console) || app.consoles.get("other") || { id: "other", name: "Other", icon: "controller" };
+}
+export function badgeStyle(themeId) {
+  return resolveStyle(app.engine, app.state?.ui.badge_style, themeId);
+}
+/** Badge element for a port: the user's uploaded logo, else the console badge in the active style. */
+export function portBadge(port) {
+  if (port.image) return h("img", { src: `/uploads/${port.image}`, alt: "", draggable: "false" });
+  return badgeEl(app.engine, consoleOf(port), { style: badgeStyle(), color: port.color || undefined });
+}
+export function portColor(port) {
+  return port.color || app.consoles.get(port.console)?.color || "var(--accent)";
+}
+
+function renderGrid() {
+  const s = app.state;
+  const grid = $("#grid");
+  const visible = s.ports.map((p, i) => ({ ...p, index: i + 1 })).filter((p) => !p.hidden);
+  grid.style.setProperty("--cols", visible.length <= 6 ? Math.min(3, visible.length) || 1 : s.ui.columns || 4);
+  grid.replaceChildren(...visible.map((p) => {
+    const tile = h("button", {
+      class: `tile${s.active === p.index ? " active" : ""}`, "data-port": p.index,
+      style: { "--c": portColor(p) }, "aria-label": `${p.name}, input ${p.index}`,
+    },
+    h("span", { class: "num" }, `P${p.index}`),
+    h("span", { class: "art" }, portBadge(p)),
+    h("span", { class: "name display" }, p.name),
+    h("span", { class: "badge-now" }, app.engine.current?.copy.selectedText || "Now playing"),
+    h("span", { class: "edit", role: "button", "aria-label": `Edit ${p.name}` }, "✎"));
+    return tile;
+  }));
+}
+
+function renderChrome() {
+  const s = app.state;
+  const active = s.active ? s.ports[s.active - 1] : null;
+  $("#nowName").textContent = active ? active.name : "—";
+  $("#nowName").style.color = active ? portColor(active) : "";
+  $$("#lightModes button").forEach((b) => b.classList.toggle("on", s.lights.enabled && b.dataset.mode === s.lights.mode));
+  $("#brightVal").textContent = `${s.lights.brightness}%`;
+  $("#attractBtn").classList.toggle("on", s.attract);
+  const pill = (id, cls, title) => { const el = $(id); el.className = `pill ${cls}`; el.title = title; };
+  pill("#pillSwitch", s.switch.online ? "ok" : "", s.switch.online ? `Switch online (${s.switch.host})` : `Switch offline: ${s.switch.error || "not connected"}`);
+  const devCount = Object.keys(s.lights.devices).length;
+  pill("#pillLights", !s.lights.enabled || !devCount ? "off" : "ok", devCount ? `${devCount} light strips` : "No lights set up yet");
+  pill("#pillAlexa", !s.alexa.enabled ? "off" : s.alexa.running ? "ok" : "", s.alexa.running ? `Alexa devices: ${s.alexa.names.join(", ")}` : s.alexa.error || "Alexa off");
+}
+
+function render() {
+  if (!app.state) return;
+  renderGrid();
+  renderChrome();
+}
+
+// ---------- theme ----------
+export function applyTheme(id) {
+  const t = app.engine.apply(id);
+  if (!t) return;
+  $("#tagline").textContent = t.tagline || "Choose your world.";
+  $("#nowLabel").textContent = t.copy.selectedText;
+  setParticles(t);
+  render();
+  return t;
+}
+
+// ---------- actions ----------
+async function select(index) {
+  const tile = $(`.tile[data-port="${index}"]`);
+  tile?.classList.add("warping");
+  setTimeout(() => tile?.classList.remove("warping"), 650);
+  themeSound(app.engine.current, "select");
+  const port = app.state.ports[index - 1];
+  toast(`${app.engine.current.copy.switchVerb} ${port.name}…`);
+  try {
+    await api(`/api/select/${index}`, { method: "POST" });
+  } catch (e) {
+    toast(`Couldn't switch: ${e.message}`, true);
+  }
+}
+
+async function setLights(values) {
+  try { await api("/api/settings/lights", { method: "PUT", body: values }); }
+  catch (e) { toast(e.message, true); }
+}
+
+function wireDock() {
+  $("#grid").addEventListener("click", (e) => {
+    const tile = e.target.closest(".tile");
+    if (!tile) return;
+    const index = Number(tile.dataset.port);
+    if (e.target.closest(".edit")) { themeSound(app.engine.current, "tap"); openEditor(index); }
+    else select(index);
+  });
+  // long-press a tile also opens its editor
+  let pressTimer = 0;
+  $("#grid").addEventListener("pointerdown", (e) => {
+    const tile = e.target.closest(".tile");
+    if (!tile || e.target.closest(".edit")) return;
+    pressTimer = setTimeout(() => {
+      pressTimer = -1;
+      openEditor(Number(tile.dataset.port));
+    }, 800);
+  });
+  const cancel = () => { if (pressTimer > 0) clearTimeout(pressTimer); };
+  ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => $("#grid").addEventListener(ev, cancel));
+  $("#grid").addEventListener("click", (e) => { if (pressTimer === -1) { e.stopImmediatePropagation(); pressTimer = 0; } }, true);
+
+  $("#lightModes").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    themeSound(app.engine.current, "tap");
+    setLights({ mode: b.dataset.mode, enabled: true });
+  });
+  const bump = (d) => {
+    themeSound(app.engine.current, "tap");
+    setLights({ brightness: Math.max(5, Math.min(100, app.state.lights.brightness + d)) });
+  };
+  $("#dimBtn").addEventListener("click", () => bump(-15));
+  $("#brightBtn").addEventListener("click", () => bump(15));
+  $("#attractBtn").addEventListener("click", () => api("/api/lights/attract", { method: "POST", body: { on: !app.state.attract } }));
+  $("#themeBtn").addEventListener("click", () => { themeSound(app.engine.current, "tap"); openThemes(); });
+  $("#settingsBtn").addEventListener("click", () => { themeSound(app.engine.current, "tap"); openSettings(); });
+}
+
+// ---------- live connection ----------
+let ws = null;
+let wasRestarting = false;
+function connect() {
+  ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
+  ws.onmessage = (ev) => {
+    const msg = JSON.parse(ev.data);
+    if (msg.type === "state") {
+      const themeChanged = !app.state || app.state.ui.theme !== msg.ui.theme;
+      app.state = msg;
+      configureSound(msg.ui);
+      if (themeChanged) applyTheme(msg.ui.theme); else render();
+      document.dispatchEvent(new CustomEvent("pp-state", { detail: msg }));
+      if (wasRestarting) { wasRestarting = false; location.reload(); }
+    } else if (msg.type === "selected" && msg.source === "alexa") {
+      themeSound(app.engine.current, "select");
+      toast(`Alexa: ${app.engine.current.copy.switchVerb} ${app.state.ports[msg.port - 1].name}`);
+      wakeScreen();
+    } else if (msg.type === "reload") {
+      location.reload();
+    } else if (msg.type === "restarting") {
+      wasRestarting = true;
+      showRestarting(msg.reason);
+    }
+  };
+  ws.onclose = () => setTimeout(connect, wasRestarting ? 1500 : 2500);
+}
+
+function showRestarting(reason) {
+  const text = { update: "Installing update…", reboot: "Rebooting the Pi…", shutdown: "Shutting down — safe to unplug in 30 s", restart: "Restarting…" }[reason] || "Restarting…";
+  document.body.append(h("div", { class: "restarting" },
+    h("div", {}, h("b", { class: "display" }, text), h("span", {}, "This screen will come back on its own."))));
+}
+
+// ---------- screensaver ----------
+let lastTouch = Date.now();
+let saver = null;
+function wakeScreen() {
+  lastTouch = Date.now();
+  if (saver) { saver.remove(); saver = null; }
+}
+function startSaver() {
+  if (saver) return;
+  const name = app.state.active ? app.state.ports[app.state.active - 1].name : "";
+  const logo = h("div", { class: "ss-logo", html: app.logo },
+    h("b", { class: "display" }, name || "Pixel Portal"),
+    h("small", { class: "display" }, app.engine.current.copy.bootText));
+  saver = h("div", { id: "screensaver" }, logo);
+  saver.addEventListener("pointerdown", (e) => { e.stopPropagation(); e.preventDefault(); wakeScreen(); }, { capture: true });
+  document.body.append(saver);
+  let x = 100, y = 100, dx = 1.3, dy = 1.1;
+  const step = () => {
+    if (!saver) return;
+    const r = logo.getBoundingClientRect();
+    x += dx; y += dy;
+    if (x < 0 || x + r.width > innerWidth) dx = -dx;
+    if (y < 0 || y + r.height > innerHeight) dy = -dy;
+    logo.style.transform = `translate(${x}px, ${y}px)`;
+    requestAnimationFrame(step);
+  };
+  step();
+}
+addEventListener("pointerdown", () => {
+  if (Date.now() - lastTouch > 30000) api("/api/activity", { method: "POST" }).catch(() => {});
+  lastTouch = Date.now();
+}, true);
+setInterval(() => {
+  const mins = app.state?.ui.screensaver_minutes;
+  if (mins && !saver && !document.querySelector(".scrim") && Date.now() - lastTouch > mins * 60000) startSaver();
+}, 5000);
+
+// ---------- clock ----------
+function tick() {
+  $("#clock").textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+// ---------- boot ----------
+async function boot() {
+  tick();
+  setInterval(tick, 10000);
+  app.logo = await (await fetch("img/logo.svg")).text();
+  $(".logo-slot").outerHTML = app.logo;
+  const consoles = await api("/api/consoles");
+  consoles.forEach((c) => app.consoles.set(c.id, c));
+  await app.engine.load();
+  wireDock();
+  connect();
+}
+
+boot().catch((e) => {
+  console.error(e);
+  toast(`Startup problem: ${e.message}`, true);
+  setTimeout(() => location.reload(), 5000);
+});

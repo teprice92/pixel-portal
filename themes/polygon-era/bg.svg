@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice">
+  <polygon points="0,180 60,110 120,180" fill="#2ec4ff" opacity=".08"/>
+  <polygon points="80,180 170,90 260,180" fill="#ffb000" opacity=".07"/>
+  <polygon points="200,180 270,120 320,160 320,180" fill="#2ec4ff" opacity=".1"/>
+  <polygon points="240,30 270,10 300,40 265,60" fill="#ffb000" opacity=".12"/>
+  <polygon points="30,40 55,20 70,55" fill="#2ec4ff" opacity=".12"/>
+  <polygon points="150,20 165,5 180,25 160,35" fill="#ffffff" opacity=".06"/>
+</svg>

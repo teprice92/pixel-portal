@@ -1,0 +1,2 @@
+/* Polygon Era: angled "low-poly" tile corners. */
+.tile { clip-path: polygon(0 12px, 12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%); }

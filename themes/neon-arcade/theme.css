@@ -1,0 +1,5 @@
+/* Neon Arcade: glowing tube text. Monoton is decorative, so tile names use the body font. */
+.brand h1 { text-shadow: 0 0 6px var(--accent), 0 0 18px var(--accent), 0 0 32px var(--accent-2); font-size: 28px; }
+.tile .name { font-family: var(--font-body); text-shadow: 0 0 8px var(--c); }
+#nowName { font-family: var(--font-body); text-shadow: 0 0 10px currentColor; }
+.sheet header h2 { font-family: var(--font-body); }

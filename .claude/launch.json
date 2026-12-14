@@ -1,0 +1,12 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "pixel-portal-mock",
+      "runtimeExecutable": ".venv/Scripts/python.exe",
+      "runtimeArgs": ["-m", "pixelportal"],
+      "env": { "PIXELPORTAL_MOCK": "1", "PYTHONPATH": "server", "PIXELPORTAL_DATA": "data/dev", "PIXELPORTAL_PORT": "8080" },
+      "port": 8080
+    }
+  ]
+}

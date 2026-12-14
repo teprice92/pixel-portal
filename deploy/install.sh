@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+# Pixel Portal installer for Raspberry Pi OS (Bookworm or newer, desktop edition).
+#
+#   cd ~/pixel-portal && bash deploy/install.sh               # normal install
+#   bash deploy/install.sh --direct-switch                     # also set up eth0 for a switch cabled straight to the Pi
+#   bash deploy/install.sh --rotate 90                         # rotate the Touch Display 2 (0/90/180/270)
+#
+# Safe to run again (e.g. after moving the folder). What it does:
+#   1. installs system packages (git, python venv, chromium, wlr-randr)
+#   2. creates .venv and installs Python requirements
+#   3. installs the pixelportal systemd service (starts on boot, restarts on crash/update)
+#   4. lets the app reboot/shut down the Pi (narrow sudoers rule)
+#   5. autostarts the full-screen kiosk browser on the touch screen at login
+#   6. turns on desktop auto-login and turns off screen blanking
+set -euo pipefail
+
+APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+APP_USER="${SUDO_USER:-$USER}"
+APP_HOME="$(getent passwd "$APP_USER" | cut -d: -f6)"
+ROTATE=""
+DIRECT_SWITCH=0
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --rotate) ROTATE="$2"; shift 2 ;;
+    --direct-switch) DIRECT_SWITCH=1; shift ;;
+    *) echo "unknown option $1"; exit 1 ;;
+  esac
+done
+
+if [[ "$APP_USER" == "root" ]]; then
+  echo "Run this as your normal user (it uses sudo when needed), not as root."; exit 1
+fi
+
+say() { printf '\n\033[1;35m▶ %s\033[0m\n' "$*"; }
+
+say "Installing system packages"
+sudo apt-get update -y
+CHROME_PKG=chromium
+apt-cache show chromium >/dev/null 2>&1 || CHROME_PKG=chromium-browser
+sudo apt-get install -y git python3-venv python3-pip "$CHROME_PKG" wlr-randr curl
+
+say "Python environment"
+cd "$APP_DIR"
+[[ -d .venv ]] || python3 -m venv .venv
+.venv/bin/pip install --upgrade pip -q
+.venv/bin/pip install -r requirements.txt -q
+mkdir -p data
+
+say "Boot service (pixelportal.service)"
+sudo tee /etc/systemd/system/pixelportal.service >/dev/null <<EOF
+[Unit]
+Description=Pixel Portal retro game hub
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=$APP_USER
+WorkingDirectory=$APP_DIR
+Environment=PYTHONPATH=$APP_DIR/server
+Environment=PIXELPORTAL_PORT=8080
+ExecStart=$APP_DIR/.venv/bin/python -m pixelportal
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
+EOF
+sudo systemctl daemon-reload
+sudo systemctl enable pixelportal.service
+sudo systemctl restart pixelportal.service
+
+say "Allow the app to reboot / shut down the Pi"
+SUDOERS=/etc/sudoers.d/pixelportal
+TMP=$(mktemp)
+echo "$APP_USER ALL=(root) NOPASSWD: /usr/bin/systemctl reboot, /usr/bin/systemctl poweroff, /bin/systemctl reboot, /bin/systemctl poweroff" > "$TMP"
+sudo visudo -cf "$TMP" >/dev/null && sudo install -m 0440 "$TMP" "$SUDOERS"
+rm -f "$TMP"
+
+say "Kiosk browser on login"
+chmod +x "$APP_DIR/deploy/kiosk.sh"
+KIOSK_LINE="$APP_DIR/deploy/kiosk.sh &"
+# Wayland / labwc (Raspberry Pi OS default since late 2024)
+mkdir -p "$APP_HOME/.config/labwc"
+touch "$APP_HOME/.config/labwc/autostart"
+sed -i '/deploy\/kiosk.sh/d' "$APP_HOME/.config/labwc/autostart"
+echo "$KIOSK_LINE" >> "$APP_HOME/.config/labwc/autostart"
+# Older Wayfire images
+if [[ -f "$APP_HOME/.config/wayfire.ini" ]] && ! grep -q kiosk.sh "$APP_HOME/.config/wayfire.ini"; then
+  printf '\n[autostart]\npixelportal = %s/deploy/kiosk.sh\n' "$APP_DIR" >> "$APP_HOME/.config/wayfire.ini"
+fi
+# X11 / LXDE images
+mkdir -p "$APP_HOME/.config/autostart"
+cat > "$APP_HOME/.config/autostart/pixelportal.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Pixel Portal kiosk
+Exec=$APP_DIR/deploy/kiosk.sh
+X-GNOME-Autostart-enabled=true
+EOF
+if [[ -n "$ROTATE" ]]; then
+  echo "PIXELPORTAL_ROTATE=$ROTATE" > "$APP_DIR/data/kiosk.env"
+fi
+chown -R "$APP_USER": "$APP_HOME/.config" "$APP_DIR/data"
+
+say "Desktop auto-login + no screen blanking"
+if command -v raspi-config >/dev/null; then
+  sudo raspi-config nonint do_boot_behaviour B4 || true   # desktop, auto-login
+  sudo raspi-config nonint do_blanking 1 || true          # disable blanking
+fi
+
+if [[ $DIRECT_SWITCH -eq 1 ]]; then
+  say "Ethernet for a switch cabled straight to the Pi (192.168.1.20/24 on eth0)"
+  if command -v nmcli >/dev/null; then
+    sudo nmcli con delete pixelportal-switch >/dev/null 2>&1 || true
+    sudo nmcli con add type ethernet ifname eth0 con-name pixelportal-switch \
+      ipv4.method manual ipv4.addresses 192.168.1.20/24 ipv4.never-default yes ipv6.method ignore
+    sudo nmcli con up pixelportal-switch || true
+  else
+    echo "NetworkManager not found — set a static address on eth0 manually (see README)."
+  fi
+fi
+
+IP=$(hostname -I | awk '{print $1}')
+say "Done!"
+echo "  • The hub is running:  http://$IP:8080   (open it from your phone too)"
+echo "  • Reboot to see the kiosk screen:  sudo reboot"
+echo "  • Logs:  journalctl -u pixelportal -f"

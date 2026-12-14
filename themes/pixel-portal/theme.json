@@ -1,0 +1,117 @@
+{
+  "name": "Pixel Portal",
+  "tagline": "Choose your world.",
+  "order": 0,
+  "badges": "classic",
+  "colors": {
+    "bg": "#0b0620",
+    "panel": "#1a1040",
+    "panel2": "#2a1a66",
+    "fg": "#f4f0ff",
+    "muted": "#a99ccf",
+    "accent": "#39f5ff",
+    "accent2": "#ff3df0",
+    "accentFg": "#0b0620",
+    "danger": "#ff4d6d",
+    "line": "#3b2a7a",
+    "glow": "#39f5ff"
+  },
+  "fonts": {
+    "display": "Press Start 2P",
+    "body": "Exo 2",
+    "nameSize": 16
+  },
+  "type": {
+    "caps": true,
+    "tracking": 0.04,
+    "weight": 400
+  },
+  "shape": {
+    "radius": 14,
+    "border": 2,
+    "tileStyle": "bevel"
+  },
+  "background": {
+    "image": "bg.webp",
+    "gradient": "radial-gradient(ellipse at 50% -10%, #3a1a90 0%, #0b0620 65%)",
+    "overlay": "scanlines",
+    "drift": true,
+    "dim": 30
+  },
+  "particles": {
+    "kind": "pixels",
+    "colors": [
+      "#39f5ff",
+      "#ff3df0",
+      "#fff7a0"
+    ],
+    "density": 1
+  },
+  "sounds": {
+    "wave": "square",
+    "select": [
+      [
+        523,
+        0.07,
+        0
+      ],
+      [
+        659,
+        0.07,
+        70
+      ],
+      [
+        784,
+        0.07,
+        140
+      ],
+      [
+        1047,
+        0.18,
+        210
+      ]
+    ],
+    "tap": [
+      [
+        988,
+        0.03,
+        0
+      ]
+    ],
+    "boot": [
+      [
+        392,
+        0.09,
+        0
+      ],
+      [
+        523,
+        0.09,
+        100
+      ],
+      [
+        659,
+        0.09,
+        200
+      ],
+      [
+        784,
+        0.09,
+        300
+      ],
+      [
+        1047,
+        0.3,
+        400
+      ]
+    ]
+  },
+  "lights": {
+    "ambient": "#3a2a80"
+  },
+  "copy": {
+    "switchVerb": "Warping to",
+    "selectedText": "Now playing",
+    "bootText": "Tap to continue"
+  }
+}

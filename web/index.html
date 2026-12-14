@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en" data-theme="pixel-portal" data-overlay="scanlines">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Pixel Portal</title>
+  <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/fonts.css">
+  <link rel="stylesheet" href="css/base.css">
+  <style id="theme-tokens"></style>
+</head>
+<body>
+  <span id="theme-extra" hidden></span>
+  <div id="bg-art"></div>
+  <canvas id="particles"></canvas>
+
+  <div id="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo-slot"></span>
+        <div>
+          <h1 class="display">Pixel Portal</h1>
+          <p id="tagline">Choose your world.</p>
+        </div>
+      </div>
+      <div class="now">
+        <small class="display" id="nowLabel">Now playing</small>
+        <b class="display" id="nowName">—</b>
+      </div>
+      <div class="status">
+        <span class="pill" id="pillSwitch" title="HDMI switch"><i></i><span>Switch</span></span>
+        <span class="pill" id="pillLights" title="Govee lights"><i></i><span>Lights</span></span>
+        <span class="pill" id="pillAlexa" title="Alexa"><i></i><span>Alexa</span></span>
+        <time id="clock" class="display"></time>
+      </div>
+    </header>
+
+    <main id="grid" class="grid" aria-label="Consoles"></main>
+
+    <footer class="dock">
+      <div class="seg" id="lightModes" role="group" aria-label="Light mode">
+        <button data-mode="spotlight">🔦 Spotlight</button>
+        <button data-mode="solo">◉ Solo</button>
+        <button data-mode="match">🌈 Match</button>
+        <button data-mode="off">○ Off</button>
+      </div>
+      <div class="bright">
+        <button class="btn icon-btn" id="dimBtn" aria-label="Dimmer">☾</button>
+        <span id="brightVal">100%</span>
+        <button class="btn icon-btn" id="brightBtn" aria-label="Brighter">☀</button>
+      </div>
+      <button class="btn" id="attractBtn">✨ Attract</button>
+      <span class="spacer"></span>
+      <button class="btn" id="themeBtn">🎨 Theme</button>
+      <button class="btn icon-btn" id="settingsBtn" aria-label="Settings">⚙</button>
+    </footer>
+  </div>
+
+  <div id="overlay"></div>
+  <div id="toast" role="status"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

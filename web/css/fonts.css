@@ -1,0 +1,11 @@
+/* Offline fonts (SIL OFL). Families usable in theme.json "fonts". */
+@font-face { font-family: "Press Start 2P"; src: url(../fonts/PressStart2P-Regular.ttf); font-display: block; }
+@font-face { font-family: "VT323"; src: url(../fonts/VT323-Regular.ttf); font-display: block; }
+@font-face { font-family: "Silkscreen"; src: url(../fonts/Silkscreen-Regular.ttf); font-weight: 400; font-display: block; }
+@font-face { font-family: "Silkscreen"; src: url(../fonts/Silkscreen-Bold.ttf); font-weight: 700; font-display: block; }
+@font-face { font-family: "Orbitron"; src: url(../fonts/Orbitron.ttf); font-weight: 400 900; font-display: block; }
+@font-face { font-family: "Exo 2"; src: url(../fonts/Exo2.ttf); font-weight: 100 900; font-display: block; }
+@font-face { font-family: "Bungee"; src: url(../fonts/Bungee-Regular.ttf); font-display: block; }
+@font-face { font-family: "Russo One"; src: url(../fonts/RussoOne-Regular.ttf); font-display: block; }
+@font-face { font-family: "Audiowide"; src: url(../fonts/Audiowide-Regular.ttf); font-display: block; }
+@font-face { font-family: "Monoton"; src: url(../fonts/Monoton-Regular.ttf); font-display: block; }
