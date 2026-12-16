@@ -4,51 +4,75 @@
 
 A 3D-printable enclosure in landscape orientation. The back shell is a **wedge with the desk foot built in**,
 so the case stands on its own with the screen leaning back 15°. You don't print a separate stand.
+Two small **tilt feet** fold out of the foot to lean it back further: 20°, 25° or 30°.
 The outline is angular: 45° cut corners, a bevelled front edge and side walls that taper toward the back.
 **PIXEL PORTAL** and the pixel portal logo are engraved in the chin, and the back vents are cut in the shape of the logo.
 
 | | |
 |---|---|
 | Assembled size | 151.4 W × 123.0 H mm; 34 mm deep at the top, 62 mm at the foot |
-| Screen angle | 15° back (`back_shell.stl`), or print `back_shell_10deg.stl` / `back_shell_20deg.stl` instead |
+| Screen angle | 15° on the built-in foot; 20°, 25° or 30° with the tilt feet turned out |
 | Fits | Raspberry Pi Touch Display 2 **5-inch** + Raspberry Pi **3 Model B** (also 3B+; the port layout is the same) |
 | Ports reachable | micro-USB power (top), 2 × USB stacks + Ethernet (right side) |
 
-| Side | Back (logo vents) | Exploded |
+| 15° (feet tucked in) | 30° (feet out) | Tilt feet |
 |---|---|---|
-| ![](renders/side.png) | ![](renders/back.png) | ![](renders/exploded.png) |
+| ![](renders/side.png) | ![](renders/side_30deg.png) | ![](renders/tilt_feet.png) |
+
+| Back (logo vents) | Exploded |
+|---|---|
+| ![](renders/back.png) | ![](renders/exploded.png) |
 
 ## Parts (`stl/`, already oriented for printing)
 
 | File | Print | Notes |
 |---|---|---|
-| `bezel.stl` | **face down**, no supports | Engraving and countersinks face the bed for a clean front. The same bezel fits every back shell |
+| `bezel.stl` | **face down**, no supports | Engraving and countersinks face the bed for a clean front |
 | `bezel_inlay.stl` | optional | Same position as the engraving. For multi-color printers load it *as a part* of the bezel and give it a second filament (cyan looks great on purple). Single-color: skip it, or paint the engraving |
-| `back_shell.stl` | **on its sloping back** (as exported), no supports | 15° screen angle. Every downward-facing surface is ≥ 45° or a flat bridge. Longest bridge ≈ 34 mm (top of the USB window) |
-| `back_shell_10deg.stl`, `back_shell_20deg.stl` | same | Print one of these *instead of* `back_shell.stl` for a lower or steeper screen angle |
+| `back_shell.stl` | **on its sloping back** (as exported), no supports | Every downward-facing surface is ≥ 45° or a flat bridge. Longest bridge ≈ 34 mm (top of the USB window) |
+| `tilt_foot.stl` | **print 2**, flat side down | 100 % infill or 5+ walls: they carry the case |
 
 Suggested settings: PLA or PETG, 0.2 mm layers, 3 walls, 15–20 % infill, 0.4 mm nozzle.
 For the bezel, a 0.12–0.16 mm first-layer height and "ironing" on top layers are optional extras.
 
+### Changing the angle
+Each tilt foot turns on an M3 screw and has four flat sides at different distances from the screw.
+Lift the front of the case a little and turn both feet the same way until the side with the dots
+you want points down:
+
+| Side down | Screen angle |
+|---|---|
+| tucked in (flush with the foot) | 15° |
+| 1 dot | 20° |
+| 2 dots | 25° |
+| 3 dots | 30° |
+
+The side that's down sits flat on the desk, so the weight of the case keeps the setting. Nothing has to
+click into place. If the feet swing about while you carry the case, tighten their screws a little for some friction.
+
 ### How steady is it?
-The build script estimates the weight and centre of mass (≈330 g with the display and Pi). It then works out
-how hard you'd have to push square on the middle of the screen to tip the case back onto its heel:
-about **2 N** (≈200 g of force) at 15°. A normal tap is well under that. Stick 10 mm rubber bumpers into the
+The build script estimates the weight and centre of mass (≈340 g with the display and Pi). It then works out
+how hard you'd have to push square on the middle of the screen to tip the case back onto its heel.
+A normal tap is well under these figures. Steeper angles are less steady, because the weight moves back toward the heel. Stick 10 mm rubber bumpers into the
 four recesses on the foot so it doesn't slide. For extra weight, drop a few steel washers into the hollow foot
 before you close the case.
 
-| Angle | Foot margin in front of / behind the centre of mass | Push to tip |
+| Angle | Centre of mass: distance behind the front support / in front of the heel | Push to tip back |
 |---|---|---|
-| 10° | 22 / 38 mm | ≈2.1 N |
-| 15° | 27 / 33 mm | ≈2.0 N |
-| 20° | 31 / 29 mm | ≈1.8 N |
+| 15° (built-in foot) | 28 / 32 mm | ≈2.0 N |
+| 20° (tilt feet) | 10 / 28 mm | ≈1.7 N |
+| 25° (tilt feet) | 14 / 23 mm | ≈1.4 N |
+| 30° (tilt feet) | 18 / 18 mm | ≈1.1 N |
+
+If it does get pushed over the front support, it just drops back onto the built-in foot.
 
 ## Hardware
 
 | Qty | Item |
 |---|---|
 | 4 | M3 × 10 mm countersunk (flat-head) screws — bezel to back shell |
-| 4 | M3 heat-set inserts, 4.0 mm hole × up to 7 mm long (or use self-tapping screws: set `INSERT_D = 2.6`) |
+| 6 | M3 heat-set inserts, 4.0 mm hole × up to 7 mm long (or use self-tapping screws: set `INSERT_D = 2.6`) |
+| 2 | M3 × 20 mm socket- or pan-head screws — tilt-foot axles |
 | 4 | M2.5 screws for the Pi — included with the Touch Display 2 |
 | 1 | 15-pin to 15-pin display ribbon (the "standard" cable in the display box; the Pi 3B uses this one) |
 | 1 | Display power lead (in the box) — goes to the Pi's GPIO 5 V and GND pins |
@@ -56,7 +80,10 @@ before you close the case.
 | 4 | (optional) 10 mm self-adhesive rubber bumpers for the foot |
 
 ## Assembly
-1. Heat-set the four inserts into the screw columns of the back shell (soldering iron ~220 °C, press straight in).
+1. Heat-set four inserts into the screw columns of the back shell (soldering iron ~220 °C, press straight in).
+   Heat-set the other two into the far side of the tilt-foot pockets: reach in through the pocket opening.
+   Hold each tilt foot in its pocket, flat side out, and screw it in from the side of the case.
+   Don't tighten fully: the foot must still turn.
 2. Connect the 15-pin ribbon to the display, then bolt the Pi to the four posts on the back of the display
    (components facing away from the display) with the M2.5 screws, and plug the ribbon into the Pi's
    **DISPLAY** connector. Connect the power lead to the display and to the Pi GPIO 5 V/GND pins.
@@ -89,11 +116,12 @@ blender --background --factory-startup --python hardware/case/build_case.py
 ```
 It rebuilds the STLs, saves `pixel_portal_case.blend` and renders previews with a dummy display and Pi.
 It also prints a fit check: part collisions, plug clearance through each port window, a manifold check,
-unsupported overhangs in the print orientation, and the tip-over estimate for each angle.
+unsupported overhangs in the print orientation, that the tilt feet turn freely, and the tip-over estimate for each angle.
 
 Handy knobs at the top of the script:
-- **Shape:** `TILT` (screen angle), `TILT_VARIANTS` (extra shells to export), `FOOT` (foot length: longer is
-  steadier), `SIDE_TAPER`, `CORNER_C`, `BEVEL`
+- **Shape:** `TILT` (screen angle on the built-in foot), `FOOT` (foot length: longer is steadier),
+  `SIDE_TAPER`, `CORNER_C`, `BEVEL`
+- **Tilt feet:** `KICK_ANGLES` (up to three angles; the feet are reshaped to suit), `KICK_U`, `KICK_W`
 - **Front:** `TEXT`, `TEXT_SIZE`, `ENGRAVE`, `CHIN`
 - **Fit and hardware:** `HDMI_CUTOUT`, `INSERT_D`, `PI_CLEAR`, `FOOT_PAD_D`
 

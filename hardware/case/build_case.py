@@ -8,7 +8,7 @@ Outputs (next to this script):
     stl/bezel_inlay.stl   optional 2nd-color fill for the engraving (same placement as bezel)
     stl/back_shell.stl    wedge-shaped rear shell with the desk foot built in, leans the
                           screen back TILT degrees. Print BACK DOWN (already oriented)
-    stl/back_shell_<n>deg.stl  the same shell for the other angles in TILT_VARIANTS
+    stl/tilt_foot.stl     rotating tilt foot (print 2): turn it to prop the front up to KICK_ANGLES
     renders/*.png         preview renders with dummy display + Pi for fit checking
     pixel_portal_case.blend
 
@@ -25,6 +25,7 @@ Values marked MEASURE are estimates: check them on your parts with calipers.
 """
 from __future__ import annotations
 
+import itertools
 import math
 import os
 import sys
@@ -68,10 +69,21 @@ LOGO_PX = 1.0                     # logo pixel size
 HDMI_CUTOUT = False               # open the Pi's HDMI port too (top edge)
 
 TILT = 15.0                       # degrees the screen leans back when the case sits on its foot
-TILT_VARIANTS = (10.0, 20.0)      # extra back shells exported for other angles (bezel is shared)
 FOOT = 60.0                       # length of the foot face the case rests on (front-bottom edge to heel)
 FOOT_F = 4.0                      # 45° chamfer along the front-bottom edge, where the foot starts
 FOOT_PAD_D = 10.4                 # recesses for 10 mm self-adhesive rubber bumpers on the foot (0 = none)
+
+# Tilt feet: two rotating feet near the front of the foot, each on an M3 screw. They have one flat
+# face per angle at a different distance from the screw: turned flush the case sits on its foot at
+# TILT; turned to another face they prop the front up so it leans back further. The face on the
+# desk sits flat, so the weight of the case holds the setting (no ratchet or friction needed).
+KICK_ANGLES = (20.0, 25.0, 30.0)  # screen angles the feet give, besides TILT (empty = no feet)
+KICK_U = 22.0                     # where the screw sits along the foot face, from its front edge
+KICK_E = 5.0                      # how far the screw sits inside the foot face
+KICK_W = 12.0                     # width of each foot (along X)
+KICK_IN = 16.0                    # from the case side to the foot pocket (clears the bottom screw columns)
+KICK_CLR = 0.3                    # gap around the foot in its pocket (each side)
+KICK_SCREW_HEAD = 6.6             # counterbore for the M3 screw head, on the case side
 
 # Rough masses for the tip-over estimate in the fit check (not used for geometry)
 DISPLAY_G, PI_G = 130.0, 45.0     # MEASURE: weigh your display; Pi 3B ≈ 45 g
@@ -132,7 +144,7 @@ class Acc:
     def hull(self, pts):
         vs = [self.bm.verts.new(p) for p in pts]
         res = bmesh.ops.convex_hull(self.bm, input=vs)
-        junk = [v for v in res.get("geom_interior", []) + res.get("geom_unused", []) if isinstance(v, bmesh.types.BMVert)]
+        junk = list({v for v in res.get("geom_interior", []) + res.get("geom_unused", []) if isinstance(v, bmesh.types.BMVert)})
         if junk:
             bmesh.ops.delete(self.bm, geom=junk, context="VERTS")
 
@@ -288,12 +300,15 @@ class Shape:
         prism_x(p, self.inner, X0 - 5, X1 + 5)
         return boolean(ob, p.obj(name + "_prof"), "INTERSECT", self_intersect=False)
 
-    def rest_matrix(self):
-        """Case coords -> desk coords: sitting on the foot face, front-bottom edge at Y=0, Z=0."""
-        t = math.radians(self.tilt)
+    def rest_matrix(self, tilt=None):
+        """Case coords -> desk coords, screen leaning back `tilt`° (default: on its own foot).
+        The heel is on the desk at the same spot whatever the angle."""
+        t = math.radians(self.tilt if tilt is None else tilt)
         m = Matrix.Rotation(-t, 4, "X")
-        f = m @ Vector((0, self.F[0], self.F[1]))
-        return Matrix.Translation((0, -f.y, -f.z)) @ m
+        f = m @ Vector((0, self.R[0], self.R[1]))
+        f0 = Matrix.Rotation(-math.radians(self.tilt), 4, "X") @ Vector((0, self.F[0], self.F[1]))
+        r0 = Matrix.Rotation(-math.radians(self.tilt), 4, "X") @ Vector((0, self.R[0], self.R[1]))
+        return Matrix.Translation((0, r0.y - f0.y - f.y, -f.z)) @ m
 
     def print_matrix(self):
         """Back face onto the bed (-Z)."""
@@ -374,6 +389,103 @@ def engraving_object(name, y0, y1):
     return ob
 
 
+# ---------------------------------------------------------------- tilt feet
+def halfplane_clip(poly, m, d):
+    """Keep the part of a convex polygon where p·m <= d."""
+    out = []
+    for i, p in enumerate(poly):
+        q = poly[i - 1]
+        fp, fq = p[0] * m[0] + p[1] * m[1] - d, q[0] * m[0] + q[1] * m[1] - d
+        if fp <= 0:
+            if fq > 0:
+                t = fq / (fq - fp)
+                out.append((q[0] + t * (p[0] - q[0]), q[1] + t * (p[1] - q[1])))
+            out.append(p)
+        elif fq <= 0:
+            t = fq / (fq - fp)
+            out.append((q[0] + t * (p[0] - q[0]), q[1] + t * (p[1] - q[1])))
+    return out
+
+
+def rot2(v, a):
+    c, s = math.cos(a), math.sin(a)
+    return (v[0] * c - v[1] * s, v[0] * s + v[1] * c)
+
+
+class TiltFoot:
+    """Rotating foot profile (Y/Z, relative to its screw at P, as fitted when stowed).
+
+    Face k is used after turning the foot 90°·k about the screw. For each angle the face
+    must lie on the desk line through the heel, so its distance from the screw is fixed;
+    the order of the faces around the foot is picked to keep the foot small.
+    """
+
+    def __init__(self, shape, recess=0.8, min_face=7.0):
+        t = math.radians(shape.tilt)
+        dv, n0 = (math.cos(t), math.sin(t)), (math.sin(t), -math.cos(t))
+        F, R = shape.F, shape.R
+        self.P = (F[0] + KICK_U * dv[0] - KICK_E * n0[0], F[1] + KICK_U * dv[1] - KICK_E * n0[1])
+        best = None
+        for perm in itertools.permutations(KICK_ANGLES):
+            angles = [shape.tilt] + list(perm)
+            faces, poly = [], [(-80, -80), (80, -80), (80, 80), (-80, 80)]
+            for k, a in enumerate(angles):
+                psi = math.radians(90 * k)
+                n = (math.sin(math.radians(a)), -math.cos(math.radians(a)))
+                d = (R[0] - self.P[0]) * n[0] + (R[1] - self.P[1]) * n[1] - (recess if k == 0 else 0)
+                m = rot2(n, -psi)
+                faces.append(dict(angle=a, psi=psi, m=m, d=d, n=n))
+                poly = halfplane_clip(poly, m, d)
+            for f in faces:
+                on = [p for p in poly if abs(p[0] * f["m"][0] + p[1] * f["m"][1] - f["d"]) < 1e-6]
+                f["len"] = math.dist(on[0], on[1]) if len(on) >= 2 else 0.0
+            if any(f["len"] < min_face for f in faces[1:]):
+                continue
+            rmax = max(math.hypot(*p) for p in poly)
+            if best is None or rmax < best[0]:
+                best = (rmax, faces, poly)
+        if best is None:
+            raise SystemExit("KICK_ANGLES give no usable tilt-foot shape: try other angles or KICK_U")
+        self.rmax, self.faces, self.poly = best
+        self.xs = [(X0 + KICK_IN, X0 + KICK_IN + KICK_W + 2 * KICK_CLR),
+                   (X1 - KICK_IN - KICK_W - 2 * KICK_CLR, X1 - KICK_IN)]
+
+    def contact(self, face):
+        """Centre of the face that touches the desk, in case coords."""
+        return (self.P[0] + face["d"] * face["n"][0], self.P[1] + face["d"] * face["n"][1])
+
+    def obj(self, name, x0):
+        a = Acc()
+        prism_x(a, [(self.P[0] + y, self.P[1] + z) for y, z in self.poly], x0, x0 + KICK_W)
+        ob = a.obj(name)
+        h = Acc()
+        h.hull([(x, self.P[0] + y, self.P[1] + z) for y, z in circle(0, 0, SCREW_D / 2, 24) for x in (x0 - 1, x0 + KICK_W + 1)])
+        # k dimples on both sides next to the face for the k-th angle, so you can tell them apart
+        for k, f in enumerate(self.faces[1:], 1):
+            m, dd = f["m"], f["d"] - 3.0
+            along = (-m[1], m[0])
+            for j in range(k):
+                o = (j - (k - 1) / 2) * 3.2
+                cy, cz = self.P[0] + m[0] * dd + along[0] * o, self.P[1] + m[1] * dd + along[1] * o
+                for xa, xb in ((x0 - 1, x0 + 0.6), (x0 + KICK_W - 0.6, x0 + KICK_W + 1)):
+                    h.hull([(x, cy + y, cz + z) for y, z in circle(0, 0, 0.9, 16) for x in (xa, xb)])
+        return boolean(ob, h.obj(name + "_hole"))
+
+    def pose_matrix(self, face):
+        """Turn the foot (built stowed) about its screw so `face` points down."""
+        return (Matrix.Translation((0, self.P[0], self.P[1])) @ Matrix.Rotation(face["psi"], 4, "X")
+                @ Matrix.Translation((0, -self.P[0], -self.P[1])))
+
+
+def teardrop(acc, c, r, up, x0, x1):
+    """Cylinder along X with a flat 45° roof toward `up` (prints without support as a hole)."""
+    side = (-up[1], up[0])
+    tip = r * math.tan(math.radians(22.5))
+    pts = circle(c[0], c[1], r, 48) + [(c[0] + up[0] * r + side[0] * s * tip, c[1] + up[1] * r + side[1] * s * tip)
+                                       for s in (-1, 1)]
+    prism_x(acc, pts, x0, x1)
+
+
 # ---------------------------------------------------------------- parts
 def slab_y(name, y0, y1):
     a = Acc()
@@ -437,7 +549,7 @@ def ledge_profile(shape):
             (yl + (m0 - zb) * math.tan(lo), zb)]
 
 
-def make_back_shell(shape):
+def make_back_shell(shape, feet=None):
     y0 = BEZEL_T
     shell = shape.outer_obj("back_shell")
     boolean(shell, slab_y("shell_slab", y0, shape.depth + 10), "INTERSECT", self_intersect=False)
@@ -448,6 +560,22 @@ def make_back_shell(shape):
     prism_x(lp, ledge_profile(shape), -CLR, GLASS_W + CLR)
     boolean(cav, lp.obj("ledges"), "INTERSECT", self_intersect=False)
     boolean(shell, cav)
+
+    up = (-shape.back_n[0], -shape.back_n[1])   # "up" while printing (away from the bed)
+    if feet:
+        # solid housings round the tilt-foot pockets, where they break into the cavity
+        # (each housing runs back to the back wall, so its underside isn't an overhang when printing)
+        hs = Acc()
+        rh = feet.rmax + 0.8 + 2.5
+        bn = shape.back_n
+        for i, (fx0, fx1) in enumerate(feet.xs):
+            sec = circle(feet.P[0], feet.P[1], rh, 48)
+            sec += [(y + bn[0] * 120, z + bn[1] * 120) for y, z in sec]
+            prism_x(hs, sec, fx0 - 3 if i == 0 else fx0 - 8, fx1 + 8 if i == 0 else fx1 + 3)
+        hob = hs.obj("foot_housings")
+        boolean(hob, shape.outer_obj("housing_clip", grow=-0.5), "INTERSECT", self_intersect=False)
+        boolean(hob, slab_y("housing_slab", y0 + 0.5, shape.depth + 10), "INTERSECT", self_intersect=False)
+        boolean(shell, hob, "UNION")
 
     wall_y = WALL / math.cos(math.radians(shape.back_angle))   # back wall thickness measured along Y
 
@@ -494,7 +622,10 @@ def make_back_shell(shape):
         for u in (10.0, FOOT - 11.0):
             py, pz = shape.F[0] + d[0] * u, shape.F[1] + d[1] * u
             inset_x = 16 + FOOT_PAD_D / 2 + py * taper
-            for px in (X0 + inset_x, X1 - inset_x):
+            xs = (X0 + inset_x, X1 - inset_x)
+            if feet and u < KICK_U + feet.rmax:   # the tilt feet sit near the sides at the front
+                xs = (CX - 30, CX + 30)
+            for px in xs:
                 pts = []
                 for k in range(32):
                     ph = 2 * math.pi * k / 32
@@ -502,6 +633,17 @@ def make_back_shell(shape):
                     for s in (-1.0, 1.0):   # 1 mm into the wall, 1 mm outside
                         pts.append((cx, py + d[0] * cu + n[0] * s, pz + d[1] * cu + n[1] * s))
                 cut.hull(pts)
+    if feet:
+        for i, (fx0, fx1) in enumerate(feet.xs):
+            teardrop(cut, feet.P, feet.rmax + 0.8, up, fx0, fx1)                      # pocket
+            if i == 0:   # screw goes in from the left side, threads into an insert on the far side
+                teardrop(cut, feet.P, KICK_SCREW_HEAD / 2, up, X0 - 5, fx0 - 3)
+                teardrop(cut, feet.P, SCREW_D / 2, up, fx0 - 4, fx0 + 1)
+                teardrop(cut, feet.P, INSERT_D / 2, up, fx1 - 1, fx1 + 6)
+            else:
+                teardrop(cut, feet.P, KICK_SCREW_HEAD / 2, up, fx1 + 3, X1 + 5)
+                teardrop(cut, feet.P, SCREW_D / 2, up, fx1 - 1, fx1 + 4)
+                teardrop(cut, feet.P, INSERT_D / 2, up, fx0 - 6, fx0 + 1)
     boolean(shell, cut.obj("shell_cut"))
 
     # screw columns run from the front ledge to the back wall, so nothing hangs in mid-air when printed
@@ -665,11 +807,12 @@ def overhang_area(ob, matrix, limit=45.0, min_patch=10.0):
     return total
 
 
-def stability(shape, bezel, shell, parts):
-    """Where the centre of mass sits over the foot, and how hard a tap tips it back."""
+def stability(shape, bezel, shell, parts, tilt=None, front_pt=None, extra=()):
+    """Where the centre of mass sits between the front support and the heel, and how hard a
+    push on the screen tips it back. Default: resting on its own foot."""
     dens = PRINT_DENSITY / 1000.0   # g/mm³
     items = []
-    for ob in (bezel, shell):
+    for ob in (bezel, shell) + tuple(extra):
         v, c = mass_props([ob])
         items.append((v * dens, c))
     _, c = mass_props([parts["glass"], parts["lcd_module"]])
@@ -678,13 +821,13 @@ def stability(shape, bezel, shell, parts):
     items.append((PI_G, c))
     mass = sum(m for m, _ in items)
     com = sum((c * m for m, c in items), Vector((0, 0, 0))) / mass
-    t = math.radians(shape.tilt)
+    t = math.radians(shape.tilt if tilt is None else tilt)
     d = (math.cos(t), math.sin(t))
 
     def u(p):
         return p[0] * d[0] + p[1] * d[1]
 
-    front = u((com.y, com.z)) - u(shape.F)
+    front = u((com.y, com.z)) - u(front_pt or shape.F)
     back = u(shape.R) - u((com.y, com.z))
     # a push straight into the middle of the screen, pivoting on the heel
     arm = GLASS_H / 2 - shape.R[1]
@@ -747,7 +890,13 @@ def main():
           f"{shape.depth:.1f} mm at the foot")
     print("building bezel…"); bezel = make_bezel(shape)
     print("building inlay…"); inlay = make_inlay()
-    print("building back shell…"); shell = make_back_shell(shape)
+    feet = TiltFoot(shape) if KICK_ANGLES else None
+    print("building back shell…"); shell = make_back_shell(shape, feet)
+    foot_obs = []
+    if feet:
+        print(f"tilt feet: {feet.rmax:.1f} mm radius, faces " +
+              ", ".join(f"{f['angle']:.0f}°: {f['d']:.1f} mm from the screw" for f in feet.faces))
+        foot_obs = [feet.obj(f"tilt_foot_{i}", x0 + KICK_CLR) for i, (x0, _x1) in enumerate(feet.xs)]
 
     hw = bpy.data.collections.new("hardware (preview only)")
     scn.collection.children.link(hw)
@@ -772,8 +921,24 @@ def main():
     ux, uz = USB_TOP
     gap_back = (shape.back_y(uz) - ux) * math.cos(math.radians(shape.back_angle)) - WALL
     print(f"  ✓ clearance behind the USB stack: {gap_back:.1f} mm")
+    if feet:
+        # turn each foot all the way round in its pocket: it must never touch the shell
+        hits = 0
+        for k in range(36):
+            for fo in foot_obs:
+                fo.matrix_world = (Matrix.Translation((0, feet.P[0], feet.P[1])) @ Matrix.Rotation(math.radians(10 * k), 4, "X")
+                                   @ Matrix.Translation((0, -feet.P[0], -feet.P[1])))
+                bpy.context.view_layer.update()
+                hits += overlaps(fo, shell)
+        for fo in foot_obs:
+            fo.matrix_world = Matrix.Identity(4)
+        print(f"  {'✓' if hits == 0 else '✗'} tilt feet turn freely in their pockets" + (f" ({hits} hits)" if hits else ""))
+        problems += hits
+        if feet.P[0] - 1.08 * (feet.rmax + 0.8) < BEZEL_T + 1.0:
+            print("  ✗ tilt-foot pocket reaches the bezel: raise KICK_U")
+            problems += 1
     print(f"  {'✓' if problems == 0 else '✗'} {problems} problems")
-    for ob in (bezel, inlay, shell):
+    for ob in (bezel, inlay, shell, *foot_obs):
         bad = manifold_report(ob)
         print(f"  {'✓' if bad == 0 else '✗'} {ob.name}: {len(ob.data.polygons)} faces, {bad} non-manifold edges")
 
@@ -787,10 +952,15 @@ def main():
     print(f"  ≈{mass:.0f} g assembled; centre of mass {mf:.0f} mm behind the front edge of the foot, "
           f"{mb:.0f} mm in front of the heel")
     print(f"  a push of ≈{tip:.1f} N ({tip / 9.81 * 1000:.0f} g) square on the middle of the screen would tip it back")
+    if feet:
+        for f in feet.faces[1:]:
+            _, _, ff, fb, ft = stability(shape, bezel, shell, parts, f["angle"], feet.contact(f), foot_obs)
+            print(f"  on the tilt feet at {f['angle']:.0f}°: centre of mass {ff:.0f} mm behind the feet, "
+                  f"{fb:.0f} mm in front of the heel; tips back at ≈{ft:.1f} N")
 
     # ---- export (oriented for printing)
     stl = os.path.join(HERE, "stl")
-    for old in ("stand.stl",):
+    for old in ("stand.stl", "back_shell_10deg.stl", "back_shell_20deg.stl"):
         if os.path.exists(os.path.join(stl, old)):
             os.remove(os.path.join(stl, old))
     sizes = {
@@ -798,18 +968,9 @@ def main():
         "bezel_inlay": export_stl(inlay, os.path.join(stl, "bezel_inlay.stl"), face_down),
         "back_shell": export_stl(shell, os.path.join(stl, "back_shell.stl"), shape.print_matrix()),
     }
-    for tilt in TILT_VARIANTS:
-        vs = Shape(tilt)
-        print(f"\nbuilding back shell for {tilt:.0f}°…")
-        vshell = make_back_shell(vs)
-        vshell.name = f"back_shell_{tilt:.0f}deg"
-        bad = manifold_report(vshell)
-        oh = overhang_area(vshell, vs.print_matrix())
-        _, _, vf, vb, vtip = stability(vs, bezel, vshell, parts)
-        print(f"  {'✓' if bad == 0 else '✗'} {bad} non-manifold edges, {oh:.0f} mm² overhang; "
-              f"foot margin {vf:.0f} front / {vb:.0f} back, tips at ≈{vtip:.1f} N")
-        sizes[vshell.name] = export_stl(vshell, os.path.join(stl, vshell.name + ".stl"), vs.print_matrix())
-        bpy.data.objects.remove(vshell, do_unlink=True)
+    if feet:
+        sizes["tilt_foot (print 2)"] = export_stl(foot_obs[0], os.path.join(stl, "tilt_foot.stl"),
+                                                  Matrix.Rotation(math.radians(90), 4, "Y"))
 
     print("\n=== PRINT SIZES (mm) ===")
     for k, v in sizes.items():
@@ -822,6 +983,7 @@ def main():
         "bezel": (0.16, 0.10, 0.40, 1), "back_shell": (0.11, 0.07, 0.27, 1), "bezel_inlay": (0.22, 0.96, 1.0, 1),
         "glass": (0.02, 0.02, 0.03, 1), "lcd_module": (0.6, 0.62, 0.66, 1),
         "pi_board": (0.05, 0.45, 0.2, 1), "desk": (0.86, 0.86, 0.89, 1),
+        "tilt_foot_0": (0.22, 0.96, 1.0, 1), "tilt_foot_1": (0.22, 0.96, 1.0, 1),
     }
     desk = Acc()
     desk.box(-600, 800, -600, 800, -2, 0)
@@ -883,6 +1045,22 @@ def main():
     render(os.path.join(rd, "front.png"), (CX + 60, -420, 120), (CX, 20, 50), hide=plug_names)
     render(os.path.join(rd, "back.png"), (CX + 240, 400, 200), mid, hide=plug_names)
     render(os.path.join(rd, "side.png"), (X1 + 600, 25, 55), (CX, 25, 55), hide=hw_names, ortho=190, size=(1400, 1000))
+    if feet:
+        steep = feet.faces[-1] if len(feet.faces) > 1 else None
+        steep = max(feet.faces, key=lambda f: f["angle"])
+        inv = m.inverted()
+        m2 = shape.rest_matrix(steep["angle"])
+        for o in scn.objects:
+            if o.type == "MESH" and o.name != "desk":
+                o.matrix_world = m2 @ inv @ o.matrix_world
+        for fo in foot_obs:
+            fo.matrix_world = m2 @ feet.pose_matrix(steep)
+        bpy.context.view_layer.update()
+        tag = f"{steep['angle']:.0f}deg"
+        render(os.path.join(rd, f"desk_{tag}.png"), (CX - 300, -300, 170), mid, hide=plug_names)
+        render(os.path.join(rd, f"side_{tag}.png"), (X1 + 600, 25, 55), (CX, 25, 55), hide=hw_names, ortho=190,
+               size=(1400, 1000))
+        render(os.path.join(rd, "tilt_feet.png"), (X0 - 140, -170, 30), (X0 + 40, 10, 8), hide=plug_names, lens=60)
 
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, "pixel_portal_case.blend"))
     print("\nDone.")

@@ -126,7 +126,7 @@ see [docs/THEMES.md](docs/THEMES.md), or ask Claude Code to "add a theme" (it ha
 
 ## 3D-printed case
 A printable case for the 5" Touch Display 2 + Raspberry Pi 3B, with **PIXEL PORTAL** engraved on the
-front and a wedge-shaped back with the desk foot built in (leans the screen back 15°, or 10°/20°): see [hardware/case/README.md](hardware/case/README.md).
+front and a wedge-shaped back with the desk foot built in and fold-out tilt feet (15°–30°): see [hardware/case/README.md](hardware/case/README.md).
 
 ## Development (Windows/macOS/Linux)
 ```bash
