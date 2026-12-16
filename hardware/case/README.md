@@ -14,15 +14,15 @@ The outline is angular: 45° cut corners, a bevelled front edge and side walls t
 | Screen angle | 15° on the built-in foot; 20°, 25° or 30° with the tilt feet turned out |
 | Fits | Raspberry Pi Touch Display 2 **5-inch** + Raspberry Pi **3 Model B** (also 3B+; the port layout is the same) |
 | Ports reachable | micro-USB power (top), 2 × USB stacks + Ethernet (right side) |
-| Power button | 12 mm hole high on the left side, with a flat seat cut into the sloping wall |
+| Power button | Printed button cap high on the left side, pressing a 6 × 6 mm tactile switch held in a slide-in carrier |
 
 | 15° (feet tucked in) | 30° (feet out) | Tilt feet |
 |---|---|---|
 | ![](renders/side.png) | ![](renders/side_30deg.png) | ![](renders/tilt_feet.png) |
 
-| Back (logo vents) | Exploded |
-|---|---|
-| ![](renders/back.png) | ![](renders/exploded.png) |
+| Back (logo vents) | Exploded | Power button, from inside |
+|---|---|---|
+| ![](renders/back.png) | ![](renders/exploded.png) | ![](renders/button_inside.png) |
 
 ## Parts (`stl/`, already oriented for printing)
 
@@ -32,6 +32,8 @@ The outline is angular: 45° cut corners, a bevelled front edge and side walls t
 | `bezel_inlay.stl` | optional | Same position as the engraving. For multi-color printers load it *as a part* of the bezel and give it a second filament (cyan looks great on purple). Single-color: skip it, or paint the engraving |
 | `back_shell.stl` | **on its sloping back** (as exported), no supports | Every downward-facing surface is ≥ 45° or a flat bridge. Longest bridge ≈ 34 mm (top of the USB window) |
 | `tilt_foot.stl` | **print 2**, flat side down | 100 % infill or 5+ walls: they carry the case |
+| `button_cap.stl` | flange down (as exported), no supports | The cap that sticks out of the left side. Print it in an accent color |
+| `button_carrier.stl` | pockets up (as exported), no supports | Holds the tactile switch behind the cap |
 
 Suggested settings: PLA or PETG, 0.2 mm layers, 3 walls, 15–20 % infill, 0.4 mm nozzle.
 For the bezel, a 0.12–0.16 mm first-layer height and "ironing" on top layers are optional extras.
@@ -63,7 +65,7 @@ before you close the case.
 | 15° (built-in foot) | 28 / 32 mm | ≈2.0 N |
 | 20° (tilt feet) | 10 / 28 mm | ≈1.7 N |
 | 25° (tilt feet) | 14 / 23 mm | ≈1.4 N |
-| 30° (tilt feet) | 18 / 18 mm | ≈1.1 N |
+| 30° (tilt feet) | 18 / 17 mm | ≈1.1 N |
 
 If it does get pushed over the front support, it just drops back onto the built-in foot.
 
@@ -78,7 +80,7 @@ If it does get pushed over the front support, it just drops back onto the built-
 | 1 | 15-pin to 15-pin display ribbon (the "standard" cable in the display box; the Pi 3B uses this one) |
 | 1 | Display power lead (in the box) — goes to the Pi's GPIO 5 V and GND pins |
 | 1 | 5 V 2.5 A micro-USB power supply. A **right-angle** micro-USB plug looks tidiest coming out of the top |
-| 1 | (optional) 12 mm momentary panel-mount push button (normally open, for panels up to 3 mm or more), and 2 female jumper wires |
+| 1 | (optional) 6 × 6 × 5 mm through-hole tactile switch (the common 4-leg kind, 5 mm tall including the plunger), and 2 jumper wires with a female end |
 | 4 | (optional) 10 mm self-adhesive rubber bumpers for the foot |
 
 ## Assembly
@@ -91,9 +93,18 @@ If it does get pushed over the front support, it just drops back onto the built-
    **DISPLAY** connector. Connect the power lead to the display and to the Pi GPIO 5 V/GND pins.
 3. Lay the bezel face down, drop the display in (glass down). The Pi's USB/Ethernet end goes to the
    **right** when you look at the front, so it lines up with the side windows.
-4. Power button (optional): push it through the hole on the left side of the back shell and tighten its
-   nut from inside. Wire one leg to header **pin 5 (GPIO3)** and the other to **pin 9 (ground)**.
+4. Power button (optional). Do this before the display goes in:
+   - From inside the back shell, push the **button cap** out through the eight-sided hole in the left side. Its
+     flange stops it falling out.
+   - Push the tactile switch into the **carrier's** pocket, plunger first, with its four legs through the
+     holes in the floor. Solder (or crimp) the two wires to **diagonally opposite** legs: that pair always
+     switches, whichever way round the switch went in. Trim the other two legs short.
+   - Slide the carrier into the channel behind the cap, from the open (display) side, pocket facing the cap,
+     until it stops. Once the display is in, the display blocks the carrier from sliding back out.
+   - Plug one wire onto header **pin 5 (GPIO3)** and the other onto **pin 9 (ground)**.
    What it does is in the main README's [Power button](../../README.md#power-button) section.
+   The cap moves 0.3 mm before it touches the switch and clicks it at about 0.55 mm. If the cap sticks,
+   raise `BUTTON_CLR`. If it rattles or doesn't click, change `BUTTON_GAP`.
 5. Put the back shell on and screw it to the bezel from the front with the four M3 screws. The shell's
    ledges press the glass border into the bezel (0.15 mm squeeze). Don't overtighten.
 6. Stand it on its foot. Set the screen rotation so the picture is upright:
@@ -121,8 +132,9 @@ blender --background --factory-startup --python hardware/case/build_case.py
 ```
 It rebuilds the STLs, saves `pixel_portal_case.blend` and renders previews with a dummy display and Pi.
 It also prints a fit check: part collisions, plug clearance through each port window, a manifold check,
-unsupported overhangs in the print orientation, that the tilt feet turn freely, that the power button's body
-clears the display and Pi, and the tip-over estimate for each angle.
+unsupported overhangs in the print orientation, that the tilt feet turn freely, that the power button
+cap moves freely and clicks the switch, that its carrier clears the display and Pi (and can't slide out once
+the display is in), and the tip-over estimate for each angle.
 
 Handy knobs at the top of the script:
 - **Shape:** `TILT` (screen angle on the built-in foot), `FOOT` (foot length: longer is steadier),
@@ -130,6 +142,7 @@ Handy knobs at the top of the script:
 - **Tilt feet:** `KICK_ANGLES` (up to three angles; the feet are reshaped to suit), `KICK_U`, `KICK_W`
 - **Front:** `TEXT`, `TEXT_SIZE`, `ENGRAVE`, `CHIN`
 - **Fit and hardware:** `HDMI_CUTOUT`, `INSERT_D`, `PI_CLEAR`, `FOOT_PAD_D`
-- **Power button:** `BUTTON_D` (12.2 for a 12 mm button, 16.2 for 16 mm, 0 for no hole), `BUTTON_YZ`, `BUTTON_PANEL`
+- **Power button:** `BUTTON` (False for no button), `BUTTON_YZ` (where it sits), `BUTTON_S` (cap size),
+  `BUTTON_CLR` (gap round the cap), `BUTTON_PROUD`, `BUTTON_GAP` (free travel), `SWITCH_H` (5 for a 6 × 6 × 5 mm switch)
 
 The back's slope isn't a knob: the script works it out so the back clears the USB stacks by `PI_CLEAR`.

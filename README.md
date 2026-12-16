@@ -26,7 +26,7 @@ access from any browser on your Wi-Fi, one-tap self-update from GitHub, restart/
 | TESmart HSW801-E23 | LAN port connected to your network or straight to the Pi |
 | Govee lights (optional) | Must support **LAN Control** (check in the Govee Home app before buying). For one strip around the whole stand, get an **RGBIC** strip (per-segment colors) |
 | Amazon Echo (optional) | Same network as the Pi |
-| Push button (optional) | Any momentary button: screen off/on, shut down, and turn the Pi back on. See [Power button](#power-button) |
+| Push button (optional) | A 6 × 6 × 5 mm tactile switch for the case's printed button, or any momentary button: screen off/on, shut down, and turn the Pi back on. See [Power button](#power-button) |
 
 ## 1. Put the project on GitHub (once, from your PC)
 ```bash
@@ -131,7 +131,7 @@ Change what each press does, or the hold time, in *Settings → System → Power
 
 `install.sh` adds `dtoverlay=gpio-key,gpio=3,active_low=1,gpio_pull=up,keycode=148` to `config.txt`, so
 reboot once after installing. The button can't share GPIO3 with I2C (`dtparam=i2c_arm=on`). The case
-has a 12 mm hole for it on the left side: see [hardware/case/README.md](hardware/case/README.md).
+has a printed button on the left side that presses a 6 × 6 mm tactile switch inside: see [hardware/case/README.md](hardware/case/README.md).
 "Shut down" doesn't cut the power: unplug it if you're putting the hub away.
 
 ## Use it from your phone
@@ -145,7 +145,7 @@ see [docs/THEMES.md](docs/THEMES.md), or ask Claude Code to "add a theme" (it ha
 
 ## 3D-printed case
 A printable case for the 5" Touch Display 2 + Raspberry Pi 3B, with **PIXEL PORTAL** engraved on the
-front, a wedge-shaped back with the desk foot built in, fold-out tilt feet (15°–30°) and a hole for the
+front, a wedge-shaped back with the desk foot built in, fold-out tilt feet (15°–30°) and a printed
 power button: see [hardware/case/README.md](hardware/case/README.md).
 
 ## Development (Windows/macOS/Linux)

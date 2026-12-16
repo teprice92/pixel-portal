@@ -67,18 +67,18 @@ TEXT = "PIXEL PORTAL"
 TEXT_SIZE = 7.5                   # font em size (Press Start 2P pixel = TEXT_SIZE/8)
 LOGO_PX = 1.0                     # logo pixel size
 HDMI_CUTOUT = False               # open the Pi's HDMI port too (top edge)
-# Power button: hole in the left side for a 12 mm momentary panel-mount push button
-# (wired to GPIO3 / pin 5 and ground; see README). 0 = no hole. Use 16.2 for a 16 mm button.
-BUTTON_D = 12.2
+# Power button (wired to GPIO3 / pin 5 and ground; see README): a printed cap in the left side
+# that presses a 6 × 6 mm through-hole tactile switch. The switch sits in a printed carrier that
+# slides into a channel inside the shell; once the display is in, it can't slide back out.
+BUTTON = True
+BUTTON_S = 12.0                   # cap size across the flats (cut-corner square, like the case)
 BUTTON_YZ = (24.0, 75.0)          # where it sits on the left side (Y back from the front, Z up)
-BUTTON_DEPTH = 22.0               # body length behind the panel, for the fit check
-BUTTON_PANEL = 3.0                # wall thickness at the button (most 12 mm buttons take 1–5 mm panels)
-
-
-def button_seat():
-    """(radius, X) of the flat seat cut into the tapered side wall, so the button head sits square."""
-    r = BUTTON_D / 2 + 2.5
-    return r, X0 + (BUTTON_YZ[0] + r) * math.tan(math.radians(SIDE_TAPER)) + 0.2
+BUTTON_CLR = 0.25                 # gap round the cap in its opening (each side): raise if it sticks
+BUTTON_PROUD = 1.0                # how far the cap stands out from the side
+BUTTON_PANEL = 3.0                # wall thickness at the button
+BUTTON_GAP = 0.3                  # free travel before the cap touches the switch
+SWITCH_H = 5.0                    # tactile switch height including its plunger (6 × 6 × 5 mm)
+SWITCH_BODY_H = 3.5               # height of the switch body without the plunger
 
 TILT = 15.0                       # degrees the screen leans back when the case sits on its foot
 FOOT = 60.0                       # length of the foot face the case rests on (front-bottom edge to heel)
@@ -498,6 +498,101 @@ def teardrop(acc, c, r, up, x0, x1):
     prism_x(acc, pts, x0, x1)
 
 
+# ---------------------------------------------------------------- printed power button
+class ButtonGeo:
+    """Printed button cap + tactile-switch carrier, laid out in the plane of the left wall.
+
+    In that plane, u points "up" while the shell prints (away from the bed, toward the front of
+    the case) and v across it. Shapes are aligned to u/v so their top edges print as flat bridges.
+    X runs inward from the left side; the cap moves along X.
+    """
+    FLANGE, FLANGE_T, STOP, WALL_T, FLOOR, RAIL, SLIDE = 2.0, 1.5, 1.0, 1.4, 1.5, 1.6, 0.2
+
+    def __init__(self, shape):
+        self.c = BUTTON_YZ
+        self.u = (-shape.back_n[0], -shape.back_n[1])
+        self.v = (-self.u[1], self.u[0])
+        half_seat = BUTTON_S / 2 + 2.5
+        r_seat = half_seat / math.cos(math.radians(22.5))
+        self.x_seat = X0 + (self.c[0] + r_seat) * math.tan(math.radians(SIDE_TAPER)) + 0.2   # flat seat
+        self.half_seat = half_seat
+        self.xw = self.x_seat + BUTTON_PANEL                    # inner face of the wall
+        self.x_face = self.x_seat - BUTTON_PROUD                 # cap face at rest
+        self.F = BUTTON_S / 2 + self.FLANGE                     # flange half-size
+        self.x_plunger = self.xw + self.FLANGE_T + BUTTON_GAP   # plunger top
+        self.Tc = self.FLANGE_T + BUTTON_GAP + SWITCH_H + self.FLOOR   # carrier thickness
+        self.Wv = self.Wu = self.F + 0.3 + self.WALL_T           # carrier half-size
+        self.x_back = self.xw + self.Tc + self.SLIDE + self.RAIL
+
+    def yz(self, cu, cv):
+        return (self.c[0] + cu * self.u[0] + cv * self.v[0], self.c[1] + cu * self.u[1] + cv * self.v[1])
+
+    def oct(self, half):
+        r = half / math.cos(math.radians(22.5))
+        return [self.yz(r * math.cos(math.radians(22.5 + 45 * k)), r * math.sin(math.radians(22.5 + 45 * k)))
+                for k in range(8)]
+
+    def rect(self, u0, u1, v0, v1):
+        return [self.yz(a, b) for a, b in ((u0, v0), (u1, v0), (u1, v1), (u0, v1))]
+
+    def circ(self, cu, cv, r, n=16):
+        return [self.yz(cu + r * math.cos(2 * math.pi * k / n), cv + r * math.sin(2 * math.pi * k / n)) for k in range(n)]
+
+    def pins(self):
+        return [(su * 2.25, sv * 3.25) for su in (-1, 1) for sv in (-1, 1)]
+
+    # -- shell
+    def add_to_shell(self, acc, shape):
+        """Solid round the opening and the carrier channel, running back to the back wall."""
+        u0, u1 = -(self.Wu + self.SLIDE + 2), self.Wu + self.SLIDE
+        vv = self.Wv + self.SLIDE + 2
+        sec = self.rect(u0, u1, -vv, vv)
+        sec += [(y + shape.back_n[0] * 60, z + shape.back_n[1] * 60) for y, z in sec]
+        prism_x(acc, sec, X0 - 1, self.x_back)
+
+    def cut_shell(self, acc):
+        prism_x(acc, self.oct(self.half_seat), X0 - 5, self.x_seat)                    # flat seat
+        prism_x(acc, self.oct(BUTTON_S / 2), X0 - 5, self.xw + 0.01)                    # opening
+        ue = self.Wu + self.SLIDE + 1.2                                                    # open end
+        prism_x(acc, self.rect(-(self.Wu + self.SLIDE), ue, -(self.Wv + self.SLIDE), self.Wv + self.SLIDE),
+                self.xw, self.xw + self.Tc + self.SLIDE)                                   # channel
+        prism_x(acc, self.rect(-3.6, ue, -4.4, 4.4), self.xw + self.Tc, self.x_back + 1)  # slot for the pins
+
+    # -- parts
+    def cap_obj(self, name):
+        a = Acc()
+        h = BUTTON_S / 2 - BUTTON_CLR
+        ch = 0.6
+        a.hull([(x, y, z) for x, hh in ((self.x_face, h - ch), (self.x_face + ch, h), (self.xw + 0.3, h))
+                for y, z in self.oct(hh)])
+        a.hull([(x, y, z) for x in (self.xw, self.xw + self.FLANGE_T) for y, z in self.oct(self.F)])
+        return a.obj(name)
+
+    def carrier_obj(self, name):
+        a = Acc()
+        w = self.Wu
+        sec = [self.yz(a, b) for a, b in ((-w, -self.Wv), (w, -self.Wv), (w + 2.0, -4.0),
+                                          (w + 2.0, 4.0), (w, self.Wv), (-w, self.Wv))]   # tapered grip tab
+        prism_x(a, sec, self.xw + 0.0, self.xw + self.Tc)
+        ob = a.obj(name)
+        c = Acc()
+        prism_x(c, self.oct(self.F + 0.3), self.xw - 1, self.xw + self.FLANGE_T + self.STOP)   # flange travel
+        prism_x(c, self.rect(-3.15, 3.15, -3.7, 3.7), self.x_plunger, self.x_plunger + SWITCH_H)  # switch
+        for pu, pv in self.pins():
+            prism_x(c, self.circ(pu, pv, 0.65), self.x_plunger + SWITCH_H - 0.5, self.xw + self.Tc + 1)
+        return boolean(ob, c.obj(name + "_cut"))
+
+    def switch_obj(self, name, coll):
+        a = Acc()
+        xb = self.x_plunger + SWITCH_H
+        prism_x(a, self.rect(-3, 3, -3, 3), xb - SWITCH_BODY_H, xb)
+        a.hull([(x, y, z) for x in (self.x_plunger, xb - SWITCH_BODY_H + 0.01) for y, z in self.circ(0, 0, 1.75, 20)])
+        return a.obj(name, coll)
+
+    def slide_matrix(self, du):
+        return Matrix.Translation((0, self.u[0] * du, self.u[1] * du))
+
+
 # ---------------------------------------------------------------- parts
 def slab_y(name, y0, y1):
     a = Acc()
@@ -589,15 +684,12 @@ def make_back_shell(shape, feet=None):
         boolean(hob, slab_y("housing_slab", y0 + 0.5, shape.depth + 10), "INTERSECT", self_intersect=False)
         boolean(shell, hob, "UNION")
 
-    if BUTTON_D:
-        # thicker wall round the button hole, running back to the back wall so it prints unsupported
-        r_seat, x_seat = button_seat()
+    if BUTTON:
+        bg = ButtonGeo(shape)
         bb = Acc()
-        sec = circle(*BUTTON_YZ, BUTTON_D / 2 + 5, 40)
-        sec += [(y + shape.back_n[0] * 60, z + shape.back_n[1] * 60) for y, z in sec]
-        prism_x(bb, sec, X0 - 1, x_seat + BUTTON_PANEL)
-        bob = bb.obj("button_boss")
-        boolean(bob, shape.outer_obj("boss_clip", grow=-0.5), "INTERSECT", self_intersect=False)
+        bg.add_to_shell(bb, shape)
+        bob = bb.obj("button_block")
+        boolean(bob, shape.outer_obj("button_clip", grow=-0.5), "INTERSECT", self_intersect=False)
         boolean(shell, bob, "UNION")
 
     wall_y = WALL / math.cos(math.radians(shape.back_angle))   # back wall thickness measured along Y
@@ -623,10 +715,8 @@ def make_back_shell(shape, feet=None):
     # top wall: micro-USB power (window fits a plug overmold)
     pc = pi_x(10.6)
     bed_box(pc - 7, pc + 7, BOARD_Y1 - 3.5, BOARD_Y1 + 7.0, GLASS_H, Z1 + 1)
-    if BUTTON_D:
-        r_seat, x_seat = button_seat()
-        teardrop(cut, BUTTON_YZ, r_seat, up, X0 - 5, x_seat)                      # flat seat
-        teardrop(cut, BUTTON_YZ, BUTTON_D / 2, up, X0 - 5, x_seat + BUTTON_PANEL + 6)
+    if BUTTON:
+        ButtonGeo(shape).cut_shell(cut)
     if HDMI_CUTOUT:
         hc = pi_x(32.0)
         bed_box(hc - 10, hc + 10, BOARD_Y1 - 3, BOARD_Y1 + 10, GLASS_H, Z1 + 1)
@@ -730,16 +820,6 @@ def dummies(coll):
         "plug_eth": (GLASS_W - 8.3 + 8, X1 + 25, BOARD_Y1 + 0.5, BOARD_Y1 + 13.0, pi_z(45.75) - 7.5, pi_z(45.75) + 7.5),
         "plug_power": (pi_x(10.6) - 5.5, pi_x(10.6) + 5.5, BOARD_Y1 - 2.0, BOARD_Y1 + 5.0, pi_z(0) + 6, Z1 + 25),
     }
-    if BUTTON_D:
-        # push button: body through the side wall (fit check) and its cap outside (renders)
-        by, bz = BUTTON_YZ
-        _r, x_seat = button_seat()
-        a = Acc()
-        prism_x(a, circle(by, bz, BUTTON_D / 2 - 0.3, 32), x_seat + 0.1, x_seat + BUTTON_DEPTH)
-        parts["button_body"] = a.obj("button_body", coll)
-        a = Acc()
-        prism_x(a, circle(by, bz, BUTTON_D / 2 + 2, 32), x_seat - 3.0, x_seat - 0.1)
-        parts["button_cap"] = a.obj("button_cap", coll)
     plug_objs = {}
     for name, b in plugs.items():
         a = Acc()
@@ -934,10 +1014,15 @@ def main():
         print(f"tilt feet: {feet.rmax:.1f} mm radius, faces " +
               ", ".join(f"{f['angle']:.0f}°: {f['d']:.1f} mm from the screw" for f in feet.faces))
         foot_obs = [feet.obj(f"tilt_foot_{i}", x0 + KICK_CLR) for i, (x0, _x1) in enumerate(feet.xs)]
+    if BUTTON:
+        bg = ButtonGeo(shape)
+        cap, carrier = bg.cap_obj("button_cap"), bg.carrier_obj("button_carrier")
 
     hw = bpy.data.collections.new("hardware (preview only)")
     scn.collection.children.link(hw)
     parts, plugs = dummies(hw)
+    if BUTTON:
+        switch = bg.switch_obj("switch", hw)
 
     # ---- fit checks
     print("\n=== FIT CHECK ===")
@@ -949,10 +1034,39 @@ def main():
             if overlaps(ob, part) or inside_volume(part, ob):
                 print(f"  ✗ {name} collides with {part.name}")
                 problems += 1
-    if BUTTON_D:
-        hit = [n for n, o in parts.items() if n not in ("button_body", "button_cap") and overlaps(parts["button_body"], o)]
-        print(f"  {'✗' if hit else '✓'} power button body clear inside" + (f": hits {', '.join(hit)}" if hit else ""))
-        problems += len(hit)
+    if BUTTON:
+        bad = []
+        pressed = GAP_CLICK = BUTTON_GAP + 0.25          # tactile switches click after ≈0.25 mm
+        others = [o for n, o in parts.items() if n != "switch"]
+
+        def at(ob, mtx):
+            ob.matrix_world = mtx
+            bpy.context.view_layer.update()
+
+        at(cap, Matrix.Translation((0.05, 0, 0)))          # resting against the wall
+        if overlaps(cap, shell): bad.append("cap rubs in its opening")
+        if overlaps(cap, carrier): bad.append("cap hits the carrier")
+        if overlaps(cap, switch): bad.append("cap presses the switch at rest")
+        at(cap, Matrix.Translation((pressed + 0.05, 0, 0)))
+        if overlaps(cap, shell) or overlaps(cap, carrier): bad.append("cap jams before the switch clicks")
+        if not overlaps(cap, switch): bad.append("cap doesn't reach the switch")
+        at(cap, Matrix.Identity(4))
+        at(carrier, Matrix.Translation((0.05, 0, 0)))      # its face rests on the wall by design
+        if overlaps(carrier, shell): bad.append("carrier doesn't fit its channel")
+        at(switch, Matrix.Translation((-0.05, 0, 0)))      # sits on the pocket floor by design
+        if overlaps(switch, carrier): bad.append("switch doesn't fit the carrier")
+        hit = [n for n, o in parts.items() if n != "switch" and (overlaps(carrier, o) or overlaps(switch, o))]
+        if hit: bad.append("carrier/switch hits " + ", ".join(hit))
+        at(switch, Matrix.Identity(4))
+        at(carrier, bg.slide_matrix(3.0))
+        if not overlaps(carrier, parts["lcd_module"]): bad.append("carrier could slide out with the display in")
+        at(carrier, Matrix.Identity(4))
+        for b in bad:
+            print(f"  ✗ power button: {b}")
+        if not bad:
+            print(f"  ✓ power button: cap moves {BUTTON_GAP:.2f} mm before touching the switch, clicks it at "
+                  f"{GAP_CLICK:.2f} mm (still {BUTTON_PROUD - GAP_CLICK:.2f} mm proud); carrier held in by the display")
+        problems += len(bad)
     for name, ob in plugs.items():
         if overlaps(ob, shell):
             print(f"  ✗ {name} is blocked by the back shell")
@@ -979,12 +1093,14 @@ def main():
             print("  ✗ tilt-foot pocket reaches the bezel: raise KICK_U")
             problems += 1
     print(f"  {'✓' if problems == 0 else '✗'} {problems} problems")
-    for ob in (bezel, inlay, shell, *foot_obs):
+    for ob in (bezel, inlay, shell, *foot_obs, *((cap, carrier) if BUTTON else ())):
         bad = manifold_report(ob)
         print(f"  {'✓' if bad == 0 else '✗'} {ob.name}: {len(ob.data.polygons)} faces, {bad} non-manifold edges")
 
     face_down = Matrix.Rotation(math.radians(90), 4, "X")    # bezel front (Y=0) onto the bed
-    for ob, mtx in ((bezel, face_down), (shell, shape.print_matrix())):
+    flange_down = Matrix.Rotation(math.radians(90), 4, "Y")   # +X face onto the bed
+    for ob, mtx in ((bezel, face_down), (shell, shape.print_matrix()),
+                    *(((cap, flange_down), (carrier, flange_down)) if BUTTON else ())):
         oh = overhang_area(ob, mtx)
         print(f"  {'✓' if oh < 50 else '✗'} {ob.name}: {oh:.0f} mm² of overhang steeper than 45° (as oriented for printing)")
 
@@ -1009,6 +1125,9 @@ def main():
         "bezel_inlay": export_stl(inlay, os.path.join(stl, "bezel_inlay.stl"), face_down),
         "back_shell": export_stl(shell, os.path.join(stl, "back_shell.stl"), shape.print_matrix()),
     }
+    if BUTTON:
+        sizes["button_cap"] = export_stl(cap, os.path.join(stl, "button_cap.stl"), flange_down)
+        sizes["button_carrier"] = export_stl(carrier, os.path.join(stl, "button_carrier.stl"), flange_down)
     if feet:
         sizes["tilt_foot (print 2)"] = export_stl(foot_obs[0], os.path.join(stl, "tilt_foot.stl"),
                                                   Matrix.Rotation(math.radians(90), 4, "Y"))
@@ -1024,7 +1143,7 @@ def main():
         "bezel": (0.16, 0.10, 0.40, 1), "back_shell": (0.11, 0.07, 0.27, 1), "bezel_inlay": (0.22, 0.96, 1.0, 1),
         "glass": (0.02, 0.02, 0.03, 1), "lcd_module": (0.6, 0.62, 0.66, 1),
         "pi_board": (0.05, 0.45, 0.2, 1), "desk": (0.86, 0.86, 0.89, 1),
-        "button_cap": (1.0, 0.24, 0.5, 1), "button_body": (0.3, 0.3, 0.32, 1),
+        "button_cap": (0.22, 0.96, 1.0, 1), "button_carrier": (1.0, 0.24, 0.94, 1), "switch": (0.15, 0.15, 0.17, 1),
         "tilt_foot_0": (0.22, 0.96, 1.0, 1), "tilt_foot_1": (0.22, 0.96, 1.0, 1),
     }
     desk = Acc()
@@ -1067,13 +1186,19 @@ def main():
     desk.hide_render = True
     center = (CX, shape.depth / 2, (Z0 + Z1) / 2)
     render(os.path.join(rd, "ports_fit.png"), (CX + 260, -60, 230), center, hide=("bezel_inlay", "desk"))
+    if BUTTON:   # from inside, display out of the way: cap, carrier and switch in the side wall
+        render(os.path.join(rd, "button_inside.png"), (X0 + 70, -40, 70), (X0 + 4, BUTTON_YZ[0], BUTTON_YZ[1]),
+               hide=plug_names + ("bezel", "bezel_inlay", "glass", "lcd_module", "desk"), lens=55, size=(1400, 1000))
     bezel.location.y -= 45
     inlay.location.y -= 45
-    shell.location.y += 55
-    render(os.path.join(rd, "exploded.png"), (CX + 240, -300, 170), (CX, 20, 30), hide=plug_names + ("desk",))
+    with_shell = [shell, *foot_obs, *((cap, carrier) if BUTTON else ())]
+    for o in with_shell:
+        o.location.y += 55
+    render(os.path.join(rd, "exploded.png"), (CX + 240, -300, 170), (CX, 20, 30), hide=plug_names + ("desk", "switch"))
     bezel.location.y += 45
     inlay.location.y += 45
-    shell.location.y -= 55
+    for o in with_shell:
+        o.location.y -= 55
     bpy.context.view_layer.update()   # refresh matrix_world before re-placing objects
 
     # on the desk, resting on the foot
