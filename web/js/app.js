@@ -151,12 +151,15 @@ function connect() {
       app.state = msg;
       configureSound(msg.ui);
       if (themeChanged) applyTheme(msg.ui.theme); else render();
+      showScreenOff(!msg.power.screen_on);
       document.dispatchEvent(new CustomEvent("pp-state", { detail: msg }));
       if (wasRestarting) { wasRestarting = false; location.reload(); }
     } else if (msg.type === "selected" && msg.source === "alexa") {
       themeSound(app.engine.current, "select");
       toast(`Alexa: ${app.engine.current.copy.switchVerb} ${app.state.ports[msg.port - 1].name}`);
       wakeScreen();
+    } else if (msg.type === "button") {
+      showHold(msg);
     } else if (msg.type === "reload") {
       location.reload();
     } else if (msg.type === "restarting") {
@@ -171,6 +174,39 @@ function showRestarting(reason) {
   const text = { update: "Installing update…", reboot: "Rebooting the Pi…", shutdown: "Shutting down — safe to unplug in 30 s", restart: "Restarting…" }[reason] || "Restarting…";
   document.body.append(h("div", { class: "restarting" },
     h("div", {}, h("b", { class: "display" }, text), h("span", {}, "This screen will come back on its own."))));
+}
+
+// ---------- power button ----------
+// Screen off: the server turns the backlight off; this black layer hides the UI anyway (and is
+// all you get where there's no backlight control) and eats the first tap, which turns it back on.
+let screenOff = null;
+function showScreenOff(off) {
+  if (off && !screenOff) {
+    screenOff = h("div", { id: "screen-off" });
+    screenOff.addEventListener("pointerdown", (e) => {
+      e.stopPropagation(); e.preventDefault();
+      api("/api/screen", { method: "POST", body: { on: true } }).catch(() => {});
+    }, { capture: true });
+    document.body.append(screenOff);
+  } else if (!off && screenOff) {
+    screenOff.remove(); screenOff = null;
+    wakeScreen();
+  }
+}
+
+let holdEl = null;
+function showHold(msg) {
+  holdEl?.remove(); holdEl = null;
+  if (msg.error) { toast(msg.error, true); return; }
+  if (!msg.holding) return;
+  const what = msg.action === "reboot" ? "restart" : "shut down";
+  const bar = h("i");
+  holdEl = h("div", { class: "restarting" },
+    h("div", {}, h("b", { class: "display" }, `Keep holding to ${what}`),
+      h("span", {}, "Let go to cancel"), h("div", { class: "hold-meter" }, bar)));
+  document.body.append(holdEl);
+  bar.style.transition = `width ${msg.seconds}s linear`;
+  requestAnimationFrame(() => requestAnimationFrame(() => { bar.style.width = "100%"; }));
 }
 
 // ---------- screensaver ----------

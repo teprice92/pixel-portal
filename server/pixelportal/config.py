@@ -75,6 +75,13 @@ DEFAULTS: dict[str, Any] = {
         "update_remote": "origin",
         "update_branch": "main",
     },
+    "power": {
+        # Physical button on GPIO3 (see server/pixelportal/power.py and hardware/case/README.md)
+        "button": True,             # False = ignore the button (it still turns a shut-down Pi on)
+        "short_press": "screen",    # screen (backlight off/on) | none
+        "hold_action": "shutdown",  # shutdown | reboot | none
+        "hold_seconds": 3,
+    },
 }
 
 

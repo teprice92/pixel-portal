@@ -67,6 +67,18 @@ TEXT = "PIXEL PORTAL"
 TEXT_SIZE = 7.5                   # font em size (Press Start 2P pixel = TEXT_SIZE/8)
 LOGO_PX = 1.0                     # logo pixel size
 HDMI_CUTOUT = False               # open the Pi's HDMI port too (top edge)
+# Power button: hole in the left side for a 12 mm momentary panel-mount push button
+# (wired to GPIO3 / pin 5 and ground; see README). 0 = no hole. Use 16.2 for a 16 mm button.
+BUTTON_D = 12.2
+BUTTON_YZ = (24.0, 75.0)          # where it sits on the left side (Y back from the front, Z up)
+BUTTON_DEPTH = 22.0               # body length behind the panel, for the fit check
+BUTTON_PANEL = 3.0                # wall thickness at the button (most 12 mm buttons take 1–5 mm panels)
+
+
+def button_seat():
+    """(radius, X) of the flat seat cut into the tapered side wall, so the button head sits square."""
+    r = BUTTON_D / 2 + 2.5
+    return r, X0 + (BUTTON_YZ[0] + r) * math.tan(math.radians(SIDE_TAPER)) + 0.2
 
 TILT = 15.0                       # degrees the screen leans back when the case sits on its foot
 FOOT = 60.0                       # length of the foot face the case rests on (front-bottom edge to heel)
@@ -577,6 +589,17 @@ def make_back_shell(shape, feet=None):
         boolean(hob, slab_y("housing_slab", y0 + 0.5, shape.depth + 10), "INTERSECT", self_intersect=False)
         boolean(shell, hob, "UNION")
 
+    if BUTTON_D:
+        # thicker wall round the button hole, running back to the back wall so it prints unsupported
+        r_seat, x_seat = button_seat()
+        bb = Acc()
+        sec = circle(*BUTTON_YZ, BUTTON_D / 2 + 5, 40)
+        sec += [(y + shape.back_n[0] * 60, z + shape.back_n[1] * 60) for y, z in sec]
+        prism_x(bb, sec, X0 - 1, x_seat + BUTTON_PANEL)
+        bob = bb.obj("button_boss")
+        boolean(bob, shape.outer_obj("boss_clip", grow=-0.5), "INTERSECT", self_intersect=False)
+        boolean(shell, bob, "UNION")
+
     wall_y = WALL / math.cos(math.radians(shape.back_angle))   # back wall thickness measured along Y
 
     def inner_back(z):
@@ -600,6 +623,10 @@ def make_back_shell(shape, feet=None):
     # top wall: micro-USB power (window fits a plug overmold)
     pc = pi_x(10.6)
     bed_box(pc - 7, pc + 7, BOARD_Y1 - 3.5, BOARD_Y1 + 7.0, GLASS_H, Z1 + 1)
+    if BUTTON_D:
+        r_seat, x_seat = button_seat()
+        teardrop(cut, BUTTON_YZ, r_seat, up, X0 - 5, x_seat)                      # flat seat
+        teardrop(cut, BUTTON_YZ, BUTTON_D / 2, up, X0 - 5, x_seat + BUTTON_PANEL + 6)
     if HDMI_CUTOUT:
         hc = pi_x(32.0)
         bed_box(hc - 10, hc + 10, BOARD_Y1 - 3, BOARD_Y1 + 10, GLASS_H, Z1 + 1)
@@ -703,6 +730,16 @@ def dummies(coll):
         "plug_eth": (GLASS_W - 8.3 + 8, X1 + 25, BOARD_Y1 + 0.5, BOARD_Y1 + 13.0, pi_z(45.75) - 7.5, pi_z(45.75) + 7.5),
         "plug_power": (pi_x(10.6) - 5.5, pi_x(10.6) + 5.5, BOARD_Y1 - 2.0, BOARD_Y1 + 5.0, pi_z(0) + 6, Z1 + 25),
     }
+    if BUTTON_D:
+        # push button: body through the side wall (fit check) and its cap outside (renders)
+        by, bz = BUTTON_YZ
+        _r, x_seat = button_seat()
+        a = Acc()
+        prism_x(a, circle(by, bz, BUTTON_D / 2 - 0.3, 32), x_seat + 0.1, x_seat + BUTTON_DEPTH)
+        parts["button_body"] = a.obj("button_body", coll)
+        a = Acc()
+        prism_x(a, circle(by, bz, BUTTON_D / 2 + 2, 32), x_seat - 3.0, x_seat - 0.1)
+        parts["button_cap"] = a.obj("button_cap", coll)
     plug_objs = {}
     for name, b in plugs.items():
         a = Acc()
@@ -912,6 +949,10 @@ def main():
             if overlaps(ob, part) or inside_volume(part, ob):
                 print(f"  ✗ {name} collides with {part.name}")
                 problems += 1
+    if BUTTON_D:
+        hit = [n for n, o in parts.items() if n not in ("button_body", "button_cap") and overlaps(parts["button_body"], o)]
+        print(f"  {'✗' if hit else '✓'} power button body clear inside" + (f": hits {', '.join(hit)}" if hit else ""))
+        problems += len(hit)
     for name, ob in plugs.items():
         if overlaps(ob, shell):
             print(f"  ✗ {name} is blocked by the back shell")
@@ -983,6 +1024,7 @@ def main():
         "bezel": (0.16, 0.10, 0.40, 1), "back_shell": (0.11, 0.07, 0.27, 1), "bezel_inlay": (0.22, 0.96, 1.0, 1),
         "glass": (0.02, 0.02, 0.03, 1), "lcd_module": (0.6, 0.62, 0.66, 1),
         "pi_board": (0.05, 0.45, 0.2, 1), "desk": (0.86, 0.86, 0.89, 1),
+        "button_cap": (1.0, 0.24, 0.5, 1), "button_body": (0.3, 0.3, 0.32, 1),
         "tilt_foot_0": (0.22, 0.96, 1.0, 1), "tilt_foot_1": (0.22, 0.96, 1.0, 1),
     }
     desk = Acc()

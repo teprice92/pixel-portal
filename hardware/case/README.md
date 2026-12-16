@@ -14,6 +14,7 @@ The outline is angular: 45° cut corners, a bevelled front edge and side walls t
 | Screen angle | 15° on the built-in foot; 20°, 25° or 30° with the tilt feet turned out |
 | Fits | Raspberry Pi Touch Display 2 **5-inch** + Raspberry Pi **3 Model B** (also 3B+; the port layout is the same) |
 | Ports reachable | micro-USB power (top), 2 × USB stacks + Ethernet (right side) |
+| Power button | 12 mm hole high on the left side, with a flat seat cut into the sloping wall |
 
 | 15° (feet tucked in) | 30° (feet out) | Tilt feet |
 |---|---|---|
@@ -77,6 +78,7 @@ If it does get pushed over the front support, it just drops back onto the built-
 | 1 | 15-pin to 15-pin display ribbon (the "standard" cable in the display box; the Pi 3B uses this one) |
 | 1 | Display power lead (in the box) — goes to the Pi's GPIO 5 V and GND pins |
 | 1 | 5 V 2.5 A micro-USB power supply. A **right-angle** micro-USB plug looks tidiest coming out of the top |
+| 1 | (optional) 12 mm momentary panel-mount push button (normally open, for panels up to 3 mm or more), and 2 female jumper wires |
 | 4 | (optional) 10 mm self-adhesive rubber bumpers for the foot |
 
 ## Assembly
@@ -89,9 +91,12 @@ If it does get pushed over the front support, it just drops back onto the built-
    **DISPLAY** connector. Connect the power lead to the display and to the Pi GPIO 5 V/GND pins.
 3. Lay the bezel face down, drop the display in (glass down). The Pi's USB/Ethernet end goes to the
    **right** when you look at the front, so it lines up with the side windows.
-4. Put the back shell on and screw it to the bezel from the front with the four M3 screws. The shell's
+4. Power button (optional): push it through the hole on the left side of the back shell and tighten its
+   nut from inside. Wire one leg to header **pin 5 (GPIO3)** and the other to **pin 9 (ground)**.
+   What it does is in the main README's [Power button](../../README.md#power-button) section.
+5. Put the back shell on and screw it to the bezel from the front with the four M3 screws. The shell's
    ledges press the glass border into the bezel (0.15 mm squeeze). Don't overtighten.
-5. Stand it on its foot. Set the screen rotation so the picture is upright:
+6. Stand it on its foot. Set the screen rotation so the picture is upright:
    `bash deploy/install.sh --rotate 90` (or `--rotate 270` if it's upside down).
 
 ## Before you print: measure these
@@ -116,7 +121,8 @@ blender --background --factory-startup --python hardware/case/build_case.py
 ```
 It rebuilds the STLs, saves `pixel_portal_case.blend` and renders previews with a dummy display and Pi.
 It also prints a fit check: part collisions, plug clearance through each port window, a manifold check,
-unsupported overhangs in the print orientation, that the tilt feet turn freely, and the tip-over estimate for each angle.
+unsupported overhangs in the print orientation, that the tilt feet turn freely, that the power button's body
+clears the display and Pi, and the tip-over estimate for each angle.
 
 Handy knobs at the top of the script:
 - **Shape:** `TILT` (screen angle on the built-in foot), `FOOT` (foot length: longer is steadier),
@@ -124,5 +130,6 @@ Handy knobs at the top of the script:
 - **Tilt feet:** `KICK_ANGLES` (up to three angles; the feet are reshaped to suit), `KICK_U`, `KICK_W`
 - **Front:** `TEXT`, `TEXT_SIZE`, `ENGRAVE`, `CHIN`
 - **Fit and hardware:** `HDMI_CUTOUT`, `INSERT_D`, `PI_CLEAR`, `FOOT_PAD_D`
+- **Power button:** `BUTTON_D` (12.2 for a 12 mm button, 16.2 for 16 mm, 0 for no hole), `BUTTON_YZ`, `BUTTON_PANEL`
 
 The back's slope isn't a knob: the script works it out so the back clears the USB stacks by `PI_CLEAR`.

@@ -12,6 +12,7 @@
 #   4. lets the app reboot/shut down the Pi (narrow sudoers rule)
 #   5. autostarts the full-screen kiosk browser on the touch screen at login
 #   6. turns on desktop auto-login and turns off screen blanking
+#   7. sets up the power button on GPIO3 (pin 5) and lets the app switch the screen off
 set -euo pipefail
 
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -121,8 +122,31 @@ if [[ $DIRECT_SWITCH -eq 1 ]]; then
   fi
 fi
 
+say "Power button (GPIO3 / pin 5 to ground) + screen on/off"
+BOOT_CFG=/boot/firmware/config.txt
+[[ -f "$BOOT_CFG" ]] || BOOT_CFG=/boot/config.txt
+NEED_REBOOT=0
+if [[ -f "$BOOT_CFG" ]]; then
+  # The kernel reports the button as key KEY_PROG1 (148), which only Pixel Portal acts on.
+  # GPIO3 also wakes a shut-down Pi in firmware, so the same button turns it back on.
+  if ! grep -q "^dtoverlay=gpio-key,gpio=3" "$BOOT_CFG"; then
+    echo "dtoverlay=gpio-key,gpio=3,active_low=1,gpio_pull=up,keycode=148" | sudo tee -a "$BOOT_CFG" >/dev/null
+    NEED_REBOOT=1
+  fi
+  if grep -q "^dtparam=i2c_arm=on" "$BOOT_CFG"; then
+    echo "  ! I2C is on (dtparam=i2c_arm=on). GPIO3 is also I2C SCL, so the power button can't share it."
+  fi
+fi
+sudo usermod -aG input,video "$APP_USER"
+# Let the app (running as $APP_USER) switch the Touch Display backlight off and on.
+echo 'SUBSYSTEM=="backlight", ACTION=="add", RUN+="/bin/chgrp video /sys%p/bl_power /sys%p/brightness", RUN+="/bin/chmod g+w /sys%p/bl_power /sys%p/brightness"' \
+  | sudo tee /etc/udev/rules.d/99-pixelportal-backlight.rules >/dev/null
+sudo udevadm control --reload-rules && sudo udevadm trigger --subsystem-match=backlight --action=add || true
+sudo systemctl restart pixelportal.service   # pick up the new groups
+
 IP=$(hostname -I | awk '{print $1}')
 say "Done!"
 echo "  • The hub is running:  http://$IP:8080   (open it from your phone too)"
 echo "  • Reboot to see the kiosk screen:  sudo reboot"
+if [[ $NEED_REBOOT -eq 1 ]]; then echo "  • The power button starts working after that reboot"; fi
 echo "  • Logs:  journalctl -u pixelportal -f"

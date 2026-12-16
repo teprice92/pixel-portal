@@ -363,6 +363,9 @@ html[data-overlay="grid"] #overlay::before {
 .restarting { position: fixed; inset: 0; z-index: 95; background: rgba(0,0,0,.85); display: grid; place-items: center; text-align: center; }
 .restarting b { display: block; font-size: 22px; margin-bottom: 14px; color: var(--accent); }
 .restarting span { color: var(--muted); }
+#screen-off { position: fixed; inset: 0; z-index: 90; background: #000; cursor: none; }
+.hold-meter { width: 260px; height: 14px; margin: 18px auto 0; border: var(--border-w) solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.hold-meter i { display: block; height: 100%; width: 0; background: var(--accent); }
 
 .changes { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size: 14px; }
 

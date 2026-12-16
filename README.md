@@ -26,6 +26,7 @@ access from any browser on your Wi-Fi, one-tap self-update from GitHub, restart/
 | TESmart HSW801-E23 | LAN port connected to your network or straight to the Pi |
 | Govee lights (optional) | Must support **LAN Control** (check in the Govee Home app before buying). For one strip around the whole stand, get an **RGBIC** strip (per-segment colors) |
 | Amazon Echo (optional) | Same network as the Pi |
+| Push button (optional) | Any momentary button: screen off/on, shut down, and turn the Pi back on. See [Power button](#power-button) |
 
 ## 1. Put the project on GitHub (once, from your PC)
 ```bash
@@ -56,6 +57,7 @@ What `install.sh` sets up:
 - **Kiosk browser**: Chromium full-screen on the touch display at login (`deploy/kiosk.sh`, restarts if closed).
 - Desktop auto-login, screen blanking off.
 - Permission for the app's **Reboot** and **Shut down** buttons (`/etc/sudoers.d/pixelportal`, only those two commands).
+- The [power button](#power-button) on GPIO3, and permission for the app to switch the screen's backlight off.
 
 `--rotate` sets screen rotation (0/90/180/270). If the picture is upside-down, rerun with `--rotate 270`.
 If touches land in the wrong place after rotating, set the same rotation in *Preferences → Screen
@@ -115,6 +117,23 @@ Renamed a console? Discover again. Tip: Alexa Routines give you custom phrases (
 
 Your settings live in `data/config.json` (not in git), so updates never overwrite them.
 
+## Power button
+A momentary push button between **GPIO3 (header pin 5)** and **ground (pin 9)**, with no resistor needed:
+
+| Press | Does |
+|---|---|
+| Short press | Screen off / on (the backlight goes off; Pixel Portal, Alexa and the lights keep running) |
+| Hold 3 s | Shuts down cleanly. The screen shows a countdown: let go to cancel |
+| Press while it's shut down | Turns the Pi back on (Pi 3 and 4; on a Pi 5 use its own power button) |
+
+Tapping the dark screen, or choosing a console by Alexa, also turns the screen back on.
+Change what each press does, or the hold time, in *Settings → System → Power button*. Restart is an option too.
+
+`install.sh` adds `dtoverlay=gpio-key,gpio=3,active_low=1,gpio_pull=up,keycode=148` to `config.txt`, so
+reboot once after installing. The button can't share GPIO3 with I2C (`dtparam=i2c_arm=on`). The case
+has a 12 mm hole for it on the left side: see [hardware/case/README.md](hardware/case/README.md).
+"Shut down" doesn't cut the power: unplug it if you're putting the hub away.
+
 ## Use it from your phone
 Open `http://<pi-address>:8080` on any device on your Wi-Fi. Uploading custom console logos is easiest from a phone or PC.
 
@@ -126,7 +145,8 @@ see [docs/THEMES.md](docs/THEMES.md), or ask Claude Code to "add a theme" (it ha
 
 ## 3D-printed case
 A printable case for the 5" Touch Display 2 + Raspberry Pi 3B, with **PIXEL PORTAL** engraved on the
-front and a wedge-shaped back with the desk foot built in and fold-out tilt feet (15°–30°): see [hardware/case/README.md](hardware/case/README.md).
+front, a wedge-shaped back with the desk foot built in, fold-out tilt feet (15°–30°) and a hole for the
+power button: see [hardware/case/README.md](hardware/case/README.md).
 
 ## Development (Windows/macOS/Linux)
 ```bash

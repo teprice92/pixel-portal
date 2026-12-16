@@ -320,15 +320,45 @@ const PAGES = {
       field("Restart", h("div", { class: "row" },
         action("↻ Restart app", "", "Restart Pixel Portal?", "The app restarts in a few seconds. Settings are kept.", "/api/system/restart", "Restart"),
         h("button", { class: "btn", onclick: () => api("/api/system/reload-screens", { method: "POST" }) }, "⟳ Reload screen"))),
+      ...powerFields(),
       field("Raspberry Pi", h("div", { class: "row" },
         action("⏻ Reboot Pi", "", "Reboot the Pi?", "The screen goes dark for about a minute while it restarts.", "/api/system/reboot", "Reboot"),
-        action("⏼ Shut down", "danger", "Shut down?", "Wait 30 seconds after the screen goes dark before unplugging. You'll need to unplug and replug power to turn it back on.", "/api/system/shutdown", "Shut down"))),
+        action("⏼ Shut down", "danger", "Shut down?", "Wait 30 seconds after the screen goes dark before unplugging. To turn it back on, press the power button (or unplug and replug power).", "/api/system/shutdown", "Shut down"))),
       field("Factory reset", action("⚠ Reset all settings", "danger", "Reset everything?",
         "Port names, badges, light assignments and preferences go back to defaults. This can't be undone.", "/api/system/factory-reset", "Reset")),
       field("Open from your phone", h("span", {}, `http://${location.hostname === "localhost" ? "<pi-address>" : location.host}/`)),
     ];
   },
 };
+
+// ---------------------------------------------------------------- power button
+function choice(options, current, onpick) {
+  const el = h("div", { class: "seg" });
+  const draw = (cur) => el.replaceChildren(...options.map(([v, label]) =>
+    h("button", { class: cur === v ? "on" : "", onclick: () => { onpick(v); draw(v); } }, label)));
+  draw(current);
+  return el;
+}
+
+function powerFields() {
+  const p = app.state.power;
+  const status = p.button_found ? `Button found (${p.button_device}).`
+    : app.state.mock ? "Mock mode: no button. Use the test buttons below."
+      : "No button detected yet. Wire it to GPIO3 (pin 5) and ground, run deploy/install.sh, then reboot.";
+  return [
+    field("Power button", toggle(p.button, (v) => put("power", { button: v })),
+      h("span", { class: "hint" }, status, p.backlight_error ? ` Screen off: ${p.backlight_error}.` : "")),
+    field("Short press", choice([["screen", "Screen off / on"], ["none", "Nothing"]], p.short_press,
+      (v) => put("power", { short_press: v }))),
+    field("Press and hold", choice([["shutdown", "Shut down"], ["reboot", "Restart"], ["none", "Nothing"]], p.hold_action,
+      (v) => put("power", { hold_action: v })),
+      stepper(p.hold_seconds, { min: 2, max: 10, step: 1, suffix: " s" }, debounce((v) => put("power", { hold_seconds: v }))),
+      h("span", { class: "hint" }, "After a shutdown, press the button again to turn the Pi back on.")),
+    field("Try it", h("div", { class: "row" },
+      h("button", { class: "btn", onclick: () => api("/api/screen", { method: "POST", body: { on: false } }) }, "🌙 Screen off"),
+      h("span", { class: "hint", style: { margin: 0 } }, "Tap the screen to wake it."))),
+  ];
+}
 
 // ---------------------------------------------------------------- badge style picker
 const BADGE_CHOICES = [

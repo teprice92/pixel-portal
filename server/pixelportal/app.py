@@ -23,12 +23,15 @@ from .govee import GoveeLan
 from .govee import MAX_SEGMENTS
 from .lights import MODES, LightEngine, parse_target
 from .mocks import FakeTesmartServer, MockGovee
+from .power import Backlight, Button
 from .tesmart import TesmartSwitch
 
 log = logging.getLogger("pixelportal")
 MOCK = os.environ.get("PIXELPORTAL_MOCK") == "1"
 ALLOWED_UPLOADS = {"png", "jpg", "jpeg", "webp", "gif", "svg"}
 HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+SHORT_PRESS = ("screen", "none")
+HOLD_ACTIONS = ("shutdown", "reboot", "none")
 
 
 def load_consoles() -> list[dict]:
@@ -70,6 +73,10 @@ class Hub:
         self.clients: set[WebSocket] = set()
         self.last_activity = time.monotonic()
         self.tasks: list[asyncio.Task] = []
+        self.backlight = Backlight(enabled=not MOCK)
+        self.screen_on = True
+        self.button = Button(self.button_short, self.button_hold, self.button_holding,
+                             lambda: self.cfg.data["power"]["hold_seconds"])
 
     # ---- helpers -------------------------------------------------------
     def port_color(self, index: int | None) -> str:
@@ -100,6 +107,9 @@ class Hub:
                       "error": self.alexa.last_error, "names": [v.name for v in self.alexa.devices.values()]},
             "ui": d["ui"],
             "system": d["system"],
+            "power": {**d["power"], "screen_on": self.screen_on, "button_found": bool(self.button.device),
+                      "button_device": str(self.button.device) if self.button.device else None,
+                      "backlight_error": self.backlight.error},
             "mock": MOCK,
         }
 
@@ -112,10 +122,48 @@ class Hub:
                 self.clients.discard(ws)
 
     # ---- actions -------------------------------------------------------
+    async def set_screen(self, on: bool) -> None:
+        if on == self.screen_on:
+            return
+        self.screen_on = on
+        await asyncio.to_thread(self.backlight.set, on)
+        if on:
+            self.touch()
+        await self.broadcast()
+
+    # ---- power button ----------------------------------------------------
+    async def button_short(self) -> None:
+        p = self.cfg.data["power"]
+        if not p["button"]:
+            return
+        if p["short_press"] == "screen":
+            await self.set_screen(not self.screen_on)
+
+    async def button_holding(self, holding: bool, seconds_left: float) -> None:
+        p = self.cfg.data["power"]
+        if not p["button"] or p["hold_action"] == "none":
+            return
+        if holding and not self.screen_on:
+            await self.set_screen(True)   # so you can see the countdown
+        await self.broadcast({"type": "button", "holding": holding, "seconds": seconds_left, "action": p["hold_action"]})
+
+    async def button_hold(self) -> None:
+        p = self.cfg.data["power"]
+        if not p["button"] or p["hold_action"] == "none":
+            return
+        result = await (system.reboot() if p["hold_action"] == "reboot" else system.shutdown())
+        log.warning("power button: %s -> %s", p["hold_action"], result.get("message"))
+        if result["ok"]:
+            await self.broadcast({"type": "restarting", "reason": p["hold_action"] if p["hold_action"] == "reboot" else "shutdown"})
+        else:
+            await self.broadcast({"type": "button", "holding": False, "seconds": 0, "error": result["message"]})
+
     async def select(self, index: int, source: str = "touch") -> None:
         if not 1 <= index <= NUM_PORTS:
             raise ValueError("bad port")
         self.touch()
+        if not self.screen_on:
+            await self.set_screen(True)
         try:
             await self.switch.switch(index)
         except Exception as exc:  # noqa: BLE001
@@ -203,12 +251,18 @@ class Hub:
                 for i, port in enumerate(self.cfg.data["ports"]):
                     port["lights"] = [f"{strip}#{3 * i + k}" for k in (1, 2, 3)]
         self.tasks = [asyncio.create_task(self.poll_loop()), asyncio.create_task(self.idle_loop())]
+        if not MOCK:
+            self.button.start()
         with contextlib.suppress(Exception):
             await self.sync_alexa()
 
     async def stop(self) -> None:
         for t in self.tasks:
             t.cancel()
+        await self.button.stop()
+        if not self.screen_on:
+            with contextlib.suppress(Exception):
+                self.backlight.set(True)   # never leave the screen dark across a restart
         await self.lights.stop_attract()
         await self.alexa.stop()
         await self.switch.close()
@@ -267,6 +321,27 @@ async def activity():
     return {"ok": True}
 
 
+@app.post("/api/screen")
+async def screen(body: dict = Body(default={})):
+    """{"on": true|false}, or {} to toggle."""
+    on = body.get("on")
+    await hub.set_screen(not hub.screen_on if on is None else bool(on))
+    return {"screen_on": hub.screen_on, "backlight_error": hub.backlight.error}
+
+
+@app.post("/api/button")
+async def button(body: dict = Body(...)):
+    """Simulate the power button: {"press": "short"} or {"press": "hold"} (runs the hold action!)."""
+    press = body.get("press")
+    if press == "short":
+        await hub.button_short()
+    elif press == "hold":
+        await hub.button_hold()
+    else:
+        raise HTTPException(400, 'Send {"press": "short"} or {"press": "hold"}')
+    return {"ok": True, "screen_on": hub.screen_on}
+
+
 @app.put("/api/ports/{index}")
 async def update_port(index: int, body: dict = Body(...)):
     if not 1 <= index <= NUM_PORTS:
@@ -321,8 +396,16 @@ async def upload(body: dict = Body(...)):
 # ---- settings ------------------------------------------------------------
 @app.put("/api/settings/{section}")
 async def update_settings(section: str, body: dict = Body(...)):
-    if section not in ("switch", "lights", "alexa", "ui", "system"):
+    if section not in ("switch", "lights", "alexa", "ui", "system", "power"):
         raise HTTPException(404)
+    if section == "power":
+        if body.get("short_press", "screen") not in SHORT_PRESS or body.get("hold_action", "none") not in HOLD_ACTIONS:
+            raise HTTPException(400, "bad power setting")
+        if "hold_seconds" in body:
+            try:
+                body["hold_seconds"] = max(2, min(10, int(body["hold_seconds"])))
+            except (TypeError, ValueError):
+                raise HTTPException(400, "bad hold_seconds") from None
     if section == "lights" and "mode" in body and body["mode"] not in MODES:
         raise HTTPException(400, "bad mode")
     if section == "lights" and "devices" in body:

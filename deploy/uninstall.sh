@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Removes the Pixel Portal service, kiosk autostart and sudoers rule. Leaves the folder and data/.
+# Removes the Pixel Portal service, kiosk autostart, sudoers rule and power-button setup. Leaves the folder and data/.
 set -u
 APP_USER="${SUDO_USER:-$USER}"
 APP_HOME="$(getent passwd "$APP_USER" | cut -d: -f6)"
@@ -9,4 +9,8 @@ sudo systemctl daemon-reload
 sed -i '/deploy\/kiosk.sh/d' "$APP_HOME/.config/labwc/autostart" 2>/dev/null
 rm -f "$APP_HOME/.config/autostart/pixelportal.desktop"
 sudo nmcli con delete pixelportal-switch >/dev/null 2>&1
+sudo rm -f /etc/udev/rules.d/99-pixelportal-backlight.rules
+for cfg in /boot/firmware/config.txt /boot/config.txt; do
+  [[ -f "$cfg" ]] && sudo sed -i '/^dtoverlay=gpio-key,gpio=3,active_low=1,gpio_pull=up,keycode=148$/d' "$cfg"
+done
 echo "Pixel Portal removed from startup. Delete the folder to remove it completely."
