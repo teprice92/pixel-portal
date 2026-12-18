@@ -1,9 +1,33 @@
 #!/usr/bin/env bash
 # Starts the full-screen Pixel Portal UI on the Pi's touch screen.
 # Launched at login by deploy/install.sh; restarts the browser if it ever closes.
+#
+# Safety:
+#  * Only one copy runs. The desktop may start this from more than one autostart place; a second
+#    copy would launch Chromium again, which hands the URL to the running browser and exits,
+#    over and over: the page would reload every few seconds.
+#  * If Chromium keeps dying straight after starting, it's restarted more slowly and, after a few
+#    tries, without GPU acceleration (the usual cause on a Pi 3).
+#  * Everything is logged to ~/.cache/pixelportal/kiosk.log.
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 URL="http://localhost:8080/"
 [[ -f "$APP_DIR/data/kiosk.env" ]] && source "$APP_DIR/data/kiosk.env"
+
+LOG_DIR="$HOME/.cache/pixelportal"
+LOG="$LOG_DIR/kiosk.log"
+mkdir -p "$LOG_DIR"
+# keep the log small
+[[ -f "$LOG" && $(stat -c %s "$LOG" 2>/dev/null || echo 0) -gt 1000000 ]] && mv -f "$LOG" "$LOG.old"
+log() { echo "$(date '+%F %T') $*" >> "$LOG"; }
+
+# ---- one copy only
+LOCK="${XDG_RUNTIME_DIR:-/tmp}/pixelportal-kiosk.lock"
+exec 9>"$LOCK"
+if command -v flock >/dev/null && ! flock -n 9; then
+  log "kiosk.sh already running (pid $$ exiting)"
+  exit 0
+fi
+log "kiosk.sh started (pid $$)"
 
 # Touch Display 2 is portrait-native; Pixel Portal is designed for landscape.
 # Set PIXELPORTAL_ROTATE (0/90/180/270) with: bash deploy/install.sh --rotate 90
@@ -19,11 +43,29 @@ for _ in $(seq 1 90); do
 done
 
 BROWSER=$(command -v chromium || command -v chromium-browser)
+if [[ -z "$BROWSER" ]]; then
+  log "Chromium not found: rerun deploy/install.sh"
+  exit 1
+fi
 PROFILE="$HOME/.config/pixelportal-kiosk"
+FAST_EXITS=0
+NO_GPU=0
+[[ "${PIXELPORTAL_KIOSK_GPU:-1}" == "0" ]] && NO_GPU=1
+
 while true; do
+  # A browser already showing our profile (e.g. left over from an earlier session):
+  # wait for it rather than starting another one.
+  if pgrep -u "$(id -u)" -f -- "--user-data-dir=$PROFILE" >/dev/null 2>&1; then
+    sleep 5
+    continue
+  fi
   # clear "restore pages?" prompts after a power cut
   sed -i 's/"exited_cleanly":false/"exited_cleanly":true/; s/"exit_type":"[^"]*"/"exit_type":"Normal"/' \
     "$PROFILE/Default/Preferences" 2>/dev/null || true
+  EXTRA=()
+  (( NO_GPU )) && EXTRA+=(--disable-gpu --disable-gpu-compositing)
+  START=$(date +%s)
+  log "starting $(basename "$BROWSER")${EXTRA:+ ${EXTRA[*]}}"
   "$BROWSER" --kiosk "$URL" \
     --user-data-dir="$PROFILE" \
     --noerrdialogs --disable-infobars --disable-session-crashed-bubble \
@@ -31,6 +73,19 @@ while true; do
     --autoplay-policy=no-user-gesture-required \
     --overscroll-history-navigation=0 --disable-pinch \
     --check-for-update-interval=31536000 \
-    --ozone-platform-hint=auto >/dev/null 2>&1
-  sleep 2
+    --ozone-platform-hint=auto "${EXTRA[@]}" >>"$LOG" 2>&1
+  CODE=$?
+  RAN=$(( $(date +%s) - START ))
+  log "browser exited with code $CODE after ${RAN}s"
+  if (( RAN < 30 )); then
+    FAST_EXITS=$(( FAST_EXITS + 1 ))
+  else
+    FAST_EXITS=0
+  fi
+  if (( FAST_EXITS >= 3 && ! NO_GPU )); then
+    NO_GPU=1
+    log "browser keeps closing: retrying without GPU acceleration"
+  fi
+  # 2 s normally, slowing to 30 s if it keeps failing
+  sleep $(( FAST_EXITS > 0 ? (FAST_EXITS * 5 < 30 ? FAST_EXITS * 5 : 30) : 2 ))
 done
