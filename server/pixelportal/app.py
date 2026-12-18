@@ -16,7 +16,8 @@ from fastapi import Body, FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import safety, system
+from . import netinfo, safety, system
+from .audio import Volume
 from .alexa import AlexaHub, VirtualDevice
 from .config import CONSOLES_DIR, NUM_PORTS, THEMES_DIR, UPLOADS_DIR, WEB_DIR, Config
 from .govee import GoveeLan
@@ -76,6 +77,7 @@ class Hub:
         self.last_activity = time.monotonic()
         self.tasks: list[asyncio.Task] = []
         self.backlight = Backlight(enabled=not MOCK)
+        self.volume = Volume(fake=MOCK)
         self.screen_on = True
         self.button = Button(self.button_short, self.button_hold, self.button_holding,
                              lambda: self.cfg.data["power"]["hold_seconds"])
@@ -624,6 +626,28 @@ async def sys_restart():
 async def sys_reload():
     await hub.broadcast({"type": "reload"})
     return {"ok": True}
+
+
+@app.get("/api/volume")
+async def get_volume():
+    """The Pi's own output volume (not Pixel Portal's sound effects)."""
+    return await hub.volume.get()
+
+
+@app.put("/api/volume")
+async def put_volume(body: dict = Body(...)):
+    volume, muted = body.get("volume"), body.get("muted")
+    try:
+        volume = None if volume is None else int(volume)
+    except (TypeError, ValueError):
+        raise HTTPException(400, "volume must be 0-100") from None
+    return await hub.volume.set(volume, None if muted is None else bool(muted))
+
+
+@app.get("/api/network")
+async def network():
+    """Addresses + QR code for opening the hub from a phone."""
+    return await asyncio.to_thread(netinfo.info, int(os.environ.get("PIXELPORTAL_PORT", "8080")))
 
 
 @app.post("/api/system/reboot")

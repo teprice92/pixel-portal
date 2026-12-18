@@ -238,3 +238,26 @@ def test_clean_exit_resets_the_crash_count(tmp_path, monkeypatch):
         safety.begin(f)
         safety.clean_exit(f)             # ...each one a normal stop
     assert safety.begin(f) is False
+
+
+def test_volume_parses_wpctl_and_amixer(monkeypatch):
+    from pixelportal.audio import Volume
+
+    async def go(replies):
+        v = Volume()
+        v.fake = False
+
+        async def fake_run(*cmd):
+            for key, reply in replies.items():
+                if " ".join(cmd).startswith(key):
+                    return reply
+            return 1, ""
+        v._run = fake_run
+        return await v.get()
+
+    pw = run(go({"wpctl get-volume": (0, "Volume: 0.45 [MUTED]\n")}))
+    assert pw == {"ok": True, "backend": "pipewire", "volume": 45, "muted": True}
+    alsa = run(go({"amixer scontrols": (0, "Simple mixer control 'PCM',0\n"),
+                   "amixer -M get PCM": (0, "  Mono: Playback -2000 [72%] [-20.00dB] [on]\n")}))
+    assert alsa == {"ok": True, "backend": "alsa", "volume": 72, "muted": False}
+    assert run(go({}))["ok"] is False

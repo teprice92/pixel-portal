@@ -63,3 +63,20 @@ def test_upload_rejects_non_images(client):
 def test_performance_setting_validated(client):
     assert client.put("/api/settings/ui", json={"performance": "turbo"}).status_code == 400
     assert client.put("/api/settings/ui", json={"performance": "lite"}).json()["performance"] == "lite"
+
+
+def test_pi_volume_api(client):
+    v = client.get("/api/volume").json()
+    assert v["ok"] and v["backend"] == "mock"
+    assert client.put("/api/volume", json={"volume": 135}).json()["volume"] == 100
+    r = client.put("/api/volume", json={"volume": 30, "muted": True}).json()
+    assert r["volume"] == 30 and r["muted"] is True
+    assert client.put("/api/volume", json={"volume": "loud"}).status_code == 400
+
+
+def test_network_info_has_url_and_qr(client):
+    n = client.get("/api/network").json()
+    assert set(n) >= {"urls", "url", "qr", "local_name"}
+    if n["url"]:                      # containers without a network may have none
+        assert n["url"].startswith("http://") and n["url"].endswith(":8080/")
+        assert n["qr"].startswith("<svg")

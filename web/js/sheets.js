@@ -267,7 +267,8 @@ const PAGES = {
     return [
       field("Theme", h("button", { class: "btn", onclick: () => openThemes() }, `🎨 ${app.engine.current.name}`)),
       field("Sounds", toggle(ui.sounds, (v) => put("ui", { sounds: v }))),
-      field("Volume", stepper(ui.volume, { min: 0, max: 100, step: 10, suffix: "%" }, debounce((v) => put("ui", { volume: v })))),
+      field("Sound effects volume", stepper(ui.volume, { min: 0, max: 100, step: 10, suffix: "%" }, debounce((v) => put("ui", { volume: v }))),
+        h("span", { class: "hint" }, "Pixel Portal's own beeps. The Pi's overall volume is under System.")),
       field("Screensaver after", stepper(ui.screensaver_minutes, { min: 0, max: 60, step: 1, suffix: " min" }, debounce((v) => put("ui", { screensaver_minutes: v }))),
         h("span", { class: "hint" }, "0 = never")),
       field("Badge style", badgePicker(ui.badge_style || "theme")),
@@ -318,6 +319,8 @@ const PAGES = {
     }, label);
 
     return [
+      field("Pi volume", piVolume()),
+      field("Open from your phone", phoneLink()),
       field("Version", info),
       field("Updates", h("div", {}, h("div", { class: "row" }, check, updateBtn), msg, changes,
         h("p", { class: "hint" }, `Pulls the latest code from GitHub (${app.state.system.update_remote}/${app.state.system.update_branch}). Needs internet; everything else works offline.`))),
@@ -330,10 +333,50 @@ const PAGES = {
         action("⏼ Shut down", "danger", "Shut down?", "Wait 30 seconds after the screen goes dark before unplugging. To turn it back on, press the power button (or unplug and replug power).", "/api/system/shutdown", "Shut down"))),
       field("Factory reset", action("⚠ Reset all settings", "danger", "Reset everything?",
         "Port names, badges, light assignments and preferences go back to defaults. This can't be undone.", "/api/system/factory-reset", "Reset")),
-      field("Open from your phone", h("span", {}, `http://${location.hostname === "localhost" ? "<pi-address>" : location.host}/`)),
     ];
   },
 };
+
+// ---------------------------------------------------------------- Pi volume
+function piVolume() {
+  const box = h("div", { class: "row" }, h("span", { class: "hint" }, "Reading volume…"));
+  const draw = (v) => {
+    if (!v.ok) { box.replaceChildren(h("span", { class: "hint" }, v.message || "Volume control unavailable.")); return; }
+    const send = (body) => api("/api/volume", { method: "PUT", body }).then((r) => { if (!r.ok) toast(r.message, true); })
+      .catch((e) => toast(e.message, true));
+    box.replaceChildren(
+      stepper(v.volume, { min: 0, max: 100, step: 5, suffix: "%" }, debounce((n) => send({ volume: n }), 150)),
+      h("button", { class: `btn${v.muted ? " on" : ""}`, onclick: (e) => {
+        v.muted = !v.muted; e.currentTarget.classList.toggle("on", v.muted);
+        e.currentTarget.textContent = v.muted ? "🔇 Muted" : "🔊 Mute";
+        send({ muted: v.muted });
+      } }, v.muted ? "🔇 Muted" : "🔊 Mute"),
+      h("span", { class: "hint" }, v.backend === "mock" ? "Mock mode: not a real speaker." : "The TV or speaker the Pi plays through."));
+  };
+  api("/api/volume").then(draw).catch((e) => draw({ ok: false, message: e.message }));
+  return box;
+}
+
+// ---------------------------------------------------------------- phone link + QR code
+function phoneLink() {
+  const box = h("div", { class: "phone-link" }, h("span", { class: "hint" }, "Finding this hub's address…"));
+  api("/api/network").then((n) => {
+    if (!n.url) {
+      box.replaceChildren(h("span", { class: "hint" }, "Not connected to a network yet. Connect the Pi to Wi-Fi or Ethernet."));
+      return;
+    }
+    const others = [...n.urls.slice(1), n.local_name].filter((u) => u && u !== n.url);
+    const qr = h("div", { class: "qr", "aria-label": `QR code for ${n.url}` });
+    if (n.qr) qr.innerHTML = n.qr;   // SVG made on the Pi from our own URL
+    box.replaceChildren(
+      n.qr ? qr : h("span", { class: "hint" }, "QR code needs the segno package: run deploy/install.sh again."),
+      h("div", { class: "phone-text" },
+        h("div", { class: "phone-url" }, n.url),
+        h("p", { class: "hint" }, "Scan the code with your phone's camera, or type the address. Your phone must be on the same Wi-Fi."),
+        others.length ? h("p", { class: "hint" }, `Also works: ${others.join("  ·  ")}`) : ""));
+  }).catch((e) => box.replaceChildren(h("span", { class: "hint" }, `Couldn't read the address: ${e.message}`)));
+  return box;
+}
 
 // ---------------------------------------------------------------- power button
 function choice(options, current, onpick) {

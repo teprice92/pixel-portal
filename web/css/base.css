@@ -244,6 +244,7 @@ html[data-overlay="grid"] #overlay::before {
 @keyframes fade { from { opacity: 0; } }
 .sheet {
   width: min(1180px, 96vw); height: min(660px, 92vh); display: grid; grid-template-rows: auto 1fr auto;
+  grid-template-columns: minmax(0, 1fr);   /* never wider than the sheet (else it scrolls sideways on phones) */
   background: var(--bg); border: var(--border-w) solid var(--accent); border-radius: calc(var(--radius) + 4px);
   box-shadow: 0 0 40px color-mix(in srgb, var(--accent) 35%, transparent); overflow: hidden;
   animation: pop .18s ease;
@@ -254,7 +255,14 @@ html[data-overlay="grid"] #overlay::before {
 .sheet header h2 { margin: 0; font-size: 20px; flex: 1; }
 .sheet .body { overflow-y: auto; padding: 16px 18px; -webkit-overflow-scrolling: touch; }
 .sheet footer { display: flex; gap: 12px; justify-content: flex-end; padding: 12px 18px; border-top: 1px solid var(--line); }
-.tabs { display: flex; gap: 6px; }
+.tabs { display: flex; gap: 6px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.tabs button { flex: none; }
+/* Narrow screens: tabs get their own row (scrolling sideways by themselves). Without this the
+   header was wider than the sheet, and tapping a tab scrolled the whole sheet sideways. */
+@media (max-width: 760px) {
+  .sheet header { flex-wrap: wrap; }
+  .sheet header .tabs { order: 3; flex-basis: 100%; }
+}
 .tabs button { min-height: 52px; padding: 0 16px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--panel); font-size: 15px; }
 .tabs button.on { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
 
@@ -391,3 +399,11 @@ html[data-lite="true"] *, html[data-lite="true"] *::before, html[data-lite="true
   animation-iteration-count: 1 !important;   /* one-shot animations (taps, sheets) still play */
 }
 html[data-lite="true"] .tile { transition: transform .12s ease; }
+
+/* ---------- Settings → System: open from your phone ---------- */
+.phone-link { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
+/* black on white whatever the theme: phone cameras need the contrast */
+.phone-link .qr { width: 168px; height: 168px; flex: none; padding: 8px; background: #fff; border-radius: 12px; }
+.phone-link .qr svg { display: block; width: 100%; height: 100%; }
+.phone-text { flex: 1; min-width: 200px; }
+.phone-url { font-size: 1.35em; font-weight: 700; color: var(--accent); word-break: break-all; user-select: all; }

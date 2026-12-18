@@ -117,6 +117,11 @@ Renamed a console? Discover again. Tip: Alexa Routines give you custom phrases (
 
 Your settings live in `data/config.json` (not in git), so updates never overwrite them.
 
+## Volume
+*Settings → System → Pi volume* sets the Pi's own output volume and mute (whatever the TV or speaker
+hears). It works with PipeWire (Raspberry Pi OS Bookworm desktop) or plain ALSA.
+*Settings → Display → Sound effects volume* is only Pixel Portal's own beeps.
+
 ## Power button
 A momentary push button between **GPIO3 (header pin 5)** and **ground (pin 9)**, with no resistor needed:
 
@@ -171,7 +176,8 @@ vcgencmd get_throttled                                # anything but 0x0 = power
   `/boot/firmware/config.txt` and reboot.
 
 ## Use it from your phone
-Open `http://<pi-address>:8080` on any device on your Wi-Fi. Uploading custom console logos is easiest from a phone or PC.
+*Settings → System → Open from your phone* shows the hub's full address and a QR code: scan it with
+your phone's camera (same Wi-Fi). `http://<hostname>.local:8080` usually works too. Uploading custom console logos is easiest from a phone or PC.
 
 ## Themes
 11 built-in themes: six pixel-art era themes (Pixel Portal, 8-Bit Classic, 16-Bit Blast, Polygon Era, Neon Arcade,
