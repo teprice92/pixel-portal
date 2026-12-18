@@ -21,9 +21,16 @@ export function h(tag, attrs = {}, ...kids) {
   return el;
 }
 
+// Identifies this screen to the server, so a switch made here isn't announced back to it
+// (the Pi's screen still announces a switch made from a phone, and vice versa).
+// Not crypto.randomUUID: that needs https, and phones open the hub over plain http.
+export const CLIENT_ID = Math.random().toString(36).slice(2) + Date.now().toString(36);
+
 export async function api(path, { method = "GET", body } = {}) {
+  const headers = { "X-Client-Id": CLIENT_ID };
+  if (body) headers["Content-Type"] = "application/json";
   const res = await fetch(path, {
-    method, headers: body ? { "Content-Type": "application/json" } : {},
+    method, headers,
     body: body ? JSON.stringify(body) : undefined,
   });
   let data = {};

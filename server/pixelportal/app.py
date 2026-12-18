@@ -12,7 +12,7 @@ import time
 import uuid
 from pathlib import Path
 
-from fastapi import Body, FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import Body, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -164,7 +164,8 @@ class Hub:
         else:
             await self.broadcast({"type": "button", "holding": False, "seconds": 0, "error": result["message"]})
 
-    async def select(self, index: int, source: str = "touch") -> None:
+    async def select(self, index: int, source: str = "touch", client: str | None = None) -> None:
+        """`client` = the screen that asked (X-Client-Id); every other screen shows the toast."""
         if not 1 <= index <= NUM_PORTS:
             raise ValueError("bad port")
         self.touch()
@@ -178,7 +179,7 @@ class Hub:
             raise
         self.active = index
         await self.broadcast()
-        await self.broadcast({"type": "selected", "port": index, "source": source})
+        await self.broadcast({"type": "selected", "port": index, "source": source, "client": client})
         asyncio.create_task(self.lights.apply(index))
 
     async def sync_alexa(self) -> None:
@@ -370,9 +371,9 @@ async def get_state():
 
 
 @app.post("/api/select/{index}")
-async def select(index: int):
+async def select(index: int, request: Request):
     try:
-        await hub.select(index)
+        await hub.select(index, client=request.headers.get("x-client-id"))
     except ValueError as exc:
         raise _err(exc, 400)
     except Exception as exc:  # noqa: BLE001

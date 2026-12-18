@@ -2,7 +2,7 @@
 import { ThemeEngine } from "./theme-engine.js";
 import { pauseParticles, setParticles } from "./particles.js";
 import { configure as configureSound, themeSound } from "./sounds.js";
-import { $, $$, api, h, toast } from "./ui.js";
+import { $, $$, CLIENT_ID, api, h, toast } from "./ui.js";
 import { openEditor, openSettings, openThemes } from "./sheets.js";
 import { badgeEl, resolveStyle } from "./badges.js";
 
@@ -173,9 +173,14 @@ function connect() {
       }
       document.dispatchEvent(new CustomEvent("pp-state", { detail: msg }));
       if (wasRestarting) { wasRestarting = false; location.reload(); }
-    } else if (msg.type === "selected" && msg.source === "alexa") {
+    } else if (msg.type === "selected" && msg.client !== CLIENT_ID) {
+      // switched from somewhere else (a phone, another screen, Alexa): announce it here too
+      const port = app.state.ports[msg.port - 1];
+      const tile = $(`.tile[data-port="${msg.port}"]`);
+      tile?.classList.add("warping");
+      setTimeout(() => tile?.classList.remove("warping"), 650);
       themeSound(app.engine.current, "select");
-      toast(`Alexa: ${app.engine.current.copy.switchVerb} ${app.state.ports[msg.port - 1].name}`);
+      toast(`${msg.source === "alexa" ? "Alexa: " : ""}${app.engine.current.copy.switchVerb} ${port.name}`);
       wakeScreen();
     } else if (msg.type === "button") {
       showHold(msg);

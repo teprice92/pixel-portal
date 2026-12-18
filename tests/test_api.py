@@ -80,3 +80,14 @@ def test_network_info_has_url_and_qr(client):
     if n["url"]:                      # containers without a network may have none
         assert n["url"].startswith("http://") and n["url"].endswith(":8080/")
         assert n["qr"].startswith("<svg")
+
+
+def test_select_tells_other_screens_who_switched(client):
+    with client.websocket_connect("/ws") as ws:
+        ws.receive_json()   # initial state
+        assert client.post("/api/select/2", headers={"X-Client-Id": "phone-123"}).status_code == 200
+        for _ in range(10):
+            msg = ws.receive_json()
+            if msg.get("type") == "selected":
+                break
+        assert msg == {"type": "selected", "port": 2, "source": "touch", "client": "phone-123"}
