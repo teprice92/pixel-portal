@@ -134,6 +134,29 @@ reboot once after installing. The button can't share GPIO3 with I2C (`dtparam=i2
 has a printed button on the left side that presses a 6 × 6 mm tactile switch inside: see [hardware/case/README.md](hardware/case/README.md).
 "Shut down" doesn't cut the power: unplug it if you're putting the hub away.
 
+The button can't put the Pi in a boot loop, even with a bad wire (GPIO3 low also *wakes* the Pi):
+hold-to-shut-down is ignored for 90 s after boot, ignored while the button reads as pressed from the
+moment Pixel Portal starts (until it's released), and the button is switched off if it keeps
+triggering on its own. *Settings → System → Power button* says when it's being ignored and why.
+Nothing needs to be connected: with no button, the pin just reads "not pressed".
+
+## If it keeps crashing or restarting
+See what happened on the Pi:
+```bash
+journalctl -u pixelportal -b --no-pager | tail -60    # the app (a Python traceback shows the cause)
+vcgencmd get_throttled                                # anything but 0x0 = power problem
+```
+- **The app** restarts itself if it stops (every 5 s). After 3 failed starts in a row it starts in
+  **safe mode**: no power button and no Alexa, so the screen and the switch keep working. The screen
+  says so. It goes back to normal by itself once a start succeeds. Force it with `PIXELPORTAL_SAFE=1`.
+- **A broken `data/config.json`** is moved aside to `config.broken.json` and defaults are used.
+- **The HDMI switch or lights being off or unreachable** never stops the app: the switch shows as
+  disconnected and is retried every few seconds, and light commands are simply dropped.
+- **The whole Pi rebooting** (rather than the app) is usually power: `get_throttled` not `0x0` means
+  the supply sags. The Touch Display 2 is powered from the Pi, so use the 5 V 2.5 A+ supply and a short, thick cable.
+- To rule the power button out completely, comment out the `dtoverlay=gpio-key,...` line in
+  `/boot/firmware/config.txt` and reboot.
+
 ## Use it from your phone
 Open `http://<pi-address>:8080` on any device on your Wi-Fi. Uploading custom console logos is easiest from a phone or PC.
 

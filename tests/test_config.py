@@ -27,3 +27,11 @@ def test_update_ignores_unknown_keys(tmp_path):
     cfg.update_section("ui", {"theme": "neon-arcade", "evil": 1})
     assert cfg.data["ui"]["theme"] == "neon-arcade" and "evil" not in cfg.data["ui"]
     assert json.loads((tmp_path / "c.json").read_text())["ui"]["theme"] == "neon-arcade"
+
+
+def test_config_that_is_not_an_object_is_set_aside(tmp_path):
+    path = tmp_path / "config.json"
+    path.write_text('["not", "a", "config"]')
+    cfg = Config(path)
+    assert cfg.data["ui"]["theme"] == "pixel-portal"
+    assert (tmp_path / "config.broken.json").exists()

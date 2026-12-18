@@ -16,7 +16,7 @@ from fastapi import Body, FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import system
+from . import safety, system
 from .alexa import AlexaHub, VirtualDevice
 from .config import CONSOLES_DIR, NUM_PORTS, THEMES_DIR, UPLOADS_DIR, WEB_DIR, Config
 from .govee import GoveeLan
@@ -28,6 +28,7 @@ from .tesmart import TesmartSwitch
 
 log = logging.getLogger("pixelportal")
 MOCK = os.environ.get("PIXELPORTAL_MOCK") == "1"
+SAFE = os.environ.get("PIXELPORTAL_SAFE") == "1"   # set by safety.begin() after repeated failed starts
 ALLOWED_UPLOADS = {"png", "jpg", "jpeg", "webp", "gif", "svg"}
 HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 SHORT_PRESS = ("screen", "none")
@@ -108,9 +109,11 @@ class Hub:
             "ui": d["ui"],
             "system": d["system"],
             "power": {**d["power"], "screen_on": self.screen_on, "button_found": bool(self.button.device),
+                      "button_problem": self.button.problem,
                       "button_device": str(self.button.device) if self.button.device else None,
                       "backlight_error": self.backlight.error},
             "mock": MOCK,
+            "safe_mode": SAFE,
         }
 
     async def broadcast(self, msg: dict | None = None) -> None:
@@ -215,29 +218,56 @@ class Hub:
         await self.alexa.sync(devs)
 
     # ---- background loops ----------------------------------------------
+    def _setting(self, section: str, key: str, default: float, low: float = 0) -> float:
+        """A number from the config, or `default` if it's missing or garbage."""
+        try:
+            return max(low, float(self.cfg.data[section][key] or 0))
+        except (KeyError, TypeError, ValueError):
+            return default
+
     async def poll_loop(self) -> None:
+        """Ask the switch which input is live. A missing/unplugged/confused switch just shows
+        as disconnected and is retried; nothing in here may end the loop."""
         while True:
-            was = (self.active, self.switch.connected)
             try:
-                current = await self.switch.query()
-                if current and current != self.active:
-                    self.active = current
-                    asyncio.create_task(self.lights.apply(current))
+                was = (self.active, self.switch.connected)
+                try:
+                    current = await self.switch.query()
+                    if current and current != self.active:
+                        self.active = current
+                        asyncio.create_task(self.lights.apply(current))
+                except Exception:  # noqa: BLE001 - switch offline etc.: already in switch.last_error
+                    pass
+                if (self.active, self.switch.connected) != was:
+                    await self.broadcast()
+            except asyncio.CancelledError:
+                raise
             except Exception:  # noqa: BLE001
-                pass
-            if (self.active, self.switch.connected) != was:
-                await self.broadcast()
-            await asyncio.sleep(max(1, float(self.cfg.data["switch"]["poll_seconds"])))
+                log.exception("switch poll failed")
+            # back off while the switch is unreachable so a dead link doesn't spin
+            wait = self._setting("switch", "poll_seconds", 2.0, 1)
+            await asyncio.sleep(wait if self.switch.connected else max(wait, 5))
 
     async def idle_loop(self) -> None:
         while True:
             await asyncio.sleep(15)
-            minutes = float(self.cfg.data["lights"].get("attract_minutes") or 0)
-            if minutes and not self.lights.attract_running and time.monotonic() - self.last_activity > minutes * 60:
-                self.lights.start_attract()
-                await self.broadcast()
+            try:
+                minutes = self._setting("lights", "attract_minutes", 0)
+                if minutes and not self.lights.attract_running and time.monotonic() - self.last_activity > minutes * 60:
+                    self.lights.start_attract()
+                    await self.broadcast()
+            except asyncio.CancelledError:
+                raise
+            except Exception:  # noqa: BLE001
+                log.exception("idle check failed")
 
     async def start(self) -> None:
+        """Start everything. Each optional part is started on its own, so one failing part
+        (no network yet, no button, Alexa port taken...) can't stop the app from starting."""
+        if SAFE:
+            log.warning("SAFE MODE: skipping the power button and Alexa")
+        if os.environ.get("PIXELPORTAL_COUNTED") == "1":
+            self.tasks.append(asyncio.create_task(safety.mark_healthy()))
         if MOCK:
             self.fake_switch = await FakeTesmartServer().start()
             self.switch.configure("127.0.0.1", self.fake_switch.port, True)
@@ -250,25 +280,32 @@ class Hub:
                 self.cfg.data["lights"]["devices"] = devs
                 for i, port in enumerate(self.cfg.data["ports"]):
                     port["lights"] = [f"{strip}#{3 * i + k}" for k in (1, 2, 3)]
-        self.tasks = [asyncio.create_task(self.poll_loop()), asyncio.create_task(self.idle_loop())]
-        if not MOCK:
-            self.button.start()
-        with contextlib.suppress(Exception):
-            await self.sync_alexa()
+        self.tasks += [asyncio.create_task(self.poll_loop()), asyncio.create_task(self.idle_loop())]
+        if not MOCK and not SAFE:
+            try:
+                self.button.start()
+            except Exception:  # noqa: BLE001
+                log.exception("power button failed to start")
+        if not SAFE:
+            try:
+                await self.sync_alexa()
+            except Exception:  # noqa: BLE001
+                log.exception("Alexa failed to start")
 
     async def stop(self) -> None:
         for t in self.tasks:
             t.cancel()
-        await self.button.stop()
         if not self.screen_on:
             with contextlib.suppress(Exception):
                 self.backlight.set(True)   # never leave the screen dark across a restart
-        await self.lights.stop_attract()
-        await self.alexa.stop()
-        await self.switch.close()
-        await self.govee.close()
+        steps = [self.button.stop(), self.lights.stop_attract(), self.alexa.stop(), self.switch.close(), self.govee.close()]
         if self.fake_switch:
-            await self.fake_switch.stop()
+            steps.append(self.fake_switch.stop())
+        for step in steps:   # keep shutting down the rest even if one part complains
+            try:
+                await step
+            except Exception:  # noqa: BLE001
+                log.exception("error while stopping")
 
 
 hub = Hub()

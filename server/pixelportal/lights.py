@@ -163,12 +163,19 @@ class LightEngine:
                     jobs.append(self._push_segments(dev, cmd["segments"], cmd["brightness"], force))
             elif cmd["whole"] is not None:
                 jobs.append(self._push_whole(dev, cmd["whole"], force))
-        await asyncio.gather(*jobs, return_exceptions=True)
+        for res in await asyncio.gather(*jobs, return_exceptions=True):
+            if isinstance(res, Exception):
+                log.warning("light update failed: %r", res)
 
     async def apply(self, active: int | None, force: bool = False) -> None:
+        """Update every light. Never raises: lights are a nice-to-have, a bad color in the
+        config or an unreachable strip must not break switching consoles."""
         await self.stop_attract()
-        async with self._apply_lock:
-            await self._apply_wanted(plan(self.get_cfg(), active, self.port_color), force)
+        try:
+            async with self._apply_lock:
+                await self._apply_wanted(plan(self.get_cfg(), active, self.port_color), force)
+        except Exception:  # noqa: BLE001
+            log.exception("updating the lights failed")
 
     async def identify(self, dev_id: str, segment: int | None = None) -> None:
         """Blink a strip (or one segment) white so you can see which cube it is."""

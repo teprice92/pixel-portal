@@ -11,6 +11,7 @@ rm -f "$APP_HOME/.config/autostart/pixelportal.desktop"
 sudo nmcli con delete pixelportal-switch >/dev/null 2>&1
 sudo rm -f /etc/udev/rules.d/99-pixelportal-backlight.rules
 for cfg in /boot/firmware/config.txt /boot/config.txt; do
+  [[ -f "$cfg" ]] && sudo sed -i '/^# Pixel Portal power button (GPIO3 \/ pin 5 to ground)$/d' "$cfg"
   [[ -f "$cfg" ]] && sudo sed -i '/^dtoverlay=gpio-key,gpio=3,active_low=1,gpio_pull=up,keycode=148$/d' "$cfg"
 done
 echo "Pixel Portal removed from startup. Delete the folder to remove it completely."

@@ -342,7 +342,9 @@ function choice(options, current, onpick) {
 
 function powerFields() {
   const p = app.state.power;
-  const status = p.button_found ? `Button found (${p.button_device}).`
+  const status = app.state.safe_mode ? "Off: Pixel Portal is in safe mode after failed starts."
+    : p.button_problem ? `Ignored: ${p.button_problem}.`
+    : p.button_found ? `Button found (${p.button_device}).`
     : app.state.mock ? "Mock mode: no button. Use the test buttons below."
       : "No button detected yet. Wire it to GPIO3 (pin 5) and ground, run deploy/install.sh, then reboot.";
   return [

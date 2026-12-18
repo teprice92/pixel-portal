@@ -31,7 +31,14 @@ class Recorder:
 def make_button(rec, hold=1.6):
     b = power.Button(rec.short, rec.hold, rec.holding, lambda: hold)
     b.short_max = 0.2
+    b._uptime = lambda: 1000.0   # well past the boot grace period
     return b
+
+
+async def hold_for(b, seconds):
+    await b.press()
+    await asyncio.sleep(seconds)
+    await b.release()
 
 
 def test_short_press():
@@ -148,3 +155,76 @@ def test_power_settings(client):
     assert client.put("/api/settings/power", json={"hold_seconds": 99}).json()["hold_seconds"] == 10
     assert client.post("/api/button", json={"press": "sideways"}).status_code == 400
     client.put("/api/settings/power", json={"short_press": "screen", "hold_seconds": 3})
+
+
+# ---------------------------------------------------------------- boot-loop protection
+def test_no_hold_action_right_after_boot():
+    rec = Recorder()
+
+    async def go():
+        b = make_button(rec, hold=0.5)
+        b._uptime = lambda: 20.0
+        await hold_for(b, 0.8)
+        return b
+    b = run(go())
+    assert "hold" not in rec.calls
+    assert "booted" in b.hold_blocked()
+
+
+def test_button_down_at_startup_is_ignored_until_released():
+    """A pin stuck low would otherwise mean: boot, hold, shut down, wake (GPIO3), boot..."""
+    rec = Recorder()
+
+    async def go():
+        b = make_button(rec, hold=0.5)
+        b.armed = False                       # what _read() does if the key is down at startup
+        b.problem = "held down when Pixel Portal started"
+        await b.press()
+        await asyncio.sleep(0.8)
+        assert "hold" not in rec.calls        # stuck: never shuts down
+        await b.release()                     # once it lets go, it works normally
+        assert b.armed and b.problem is None
+        await hold_for(b, 0.8)
+    run(go())
+    assert rec.calls.count("hold") == 1
+
+
+def test_chattering_button_is_switched_off():
+    rec = Recorder()
+
+    async def go():
+        b = make_button(rec)
+        for _ in range(power.CHATTER_PRESSES + 5):
+            await b.press()
+            await asyncio.sleep(0.04)
+            await b.release()
+        return b
+    b = run(go())
+    assert b.disabled and "loose wire" in b.problem
+    assert rec.calls.count("short") == power.CHATTER_PRESSES - 1
+
+
+def test_key_is_down_handles_bad_fd():
+    assert power.key_is_down(-1) is None
+
+
+def test_start_never_raises(monkeypatch):
+    def boom(*_a, **_k):
+        raise RuntimeError("weird sysfs")
+    monkeypatch.setattr(power, "find_button", boom)
+    monkeypatch.setattr(power.sys, "platform", "linux")
+    b = make_button(Recorder())
+    b.start()
+    assert b.device is None
+
+
+def test_safe_mode_after_repeated_failed_starts(tmp_path, monkeypatch):
+    from pixelportal import safety
+    monkeypatch.delenv("PIXELPORTAL_SAFE", raising=False)
+    f = tmp_path / "startup.json"
+    results = [safety.begin(f) for _ in range(safety.SAFE_AFTER + 1)]
+    assert results == [False] * safety.SAFE_AFTER + [True]
+    run(safety.mark_healthy(f, after=0))      # stayed up: back to normal next time
+    assert safety.begin(f) is False
+    f.write_text("garbage")
+    assert safety.begin(f) is False

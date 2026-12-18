@@ -113,7 +113,12 @@ class GoveeLan:
         loop = asyncio.get_running_loop()
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        sock.bind(("", LISTEN_PORT))
+        try:
+            sock.bind(("", LISTEN_PORT))
+        except OSError as exc:
+            sock.close()
+            log.warning("govee discovery: can't listen on UDP %d: %s", LISTEN_PORT, exc)
+            return []
         try:
             mreq = struct.pack("4sl", socket.inet_aton(MCAST_GROUP), socket.INADDR_ANY)
             sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, mreq)
@@ -123,11 +128,16 @@ class GoveeLan:
         try:
             scan = command("scan", {"account_topic": "reserve"})
             sender = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
-            sender.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 2)
-            for _ in range(3):
-                sender.sendto(scan, (MCAST_GROUP, SCAN_PORT))
-                await asyncio.sleep(timeout / 3)
-            sender.close()
+            try:
+                sender.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 2)
+                for _ in range(3):
+                    try:
+                        sender.sendto(scan, (MCAST_GROUP, SCAN_PORT))
+                    except OSError as exc:   # e.g. no network yet
+                        log.warning("govee discovery: %s", exc)
+                    await asyncio.sleep(timeout / 3)
+            finally:
+                sender.close()
         finally:
             transport.close()
         return list(proto.found.values())
@@ -135,7 +145,7 @@ class GoveeLan:
     async def send(self, ip: str, cmd: str, data: dict) -> None:
         try:
             self._out().sendto(command(cmd, data), (ip, CONTROL_PORT))
-        except OSError as exc:
+        except Exception as exc:  # noqa: BLE001 - bad IP, network down, ...: lights just don't change
             log.warning("govee %s %s failed: %s", ip, cmd, exc)
 
     async def close(self) -> None:

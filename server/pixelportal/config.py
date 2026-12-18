@@ -8,10 +8,13 @@ from __future__ import annotations
 
 import copy
 import json
+import logging
 import os
 import threading
 from pathlib import Path
 from typing import Any
+
+log = logging.getLogger("pixelportal.config")
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = Path(os.environ.get("PIXELPORTAL_DATA", ROOT / "data"))
@@ -118,13 +121,17 @@ class Config:
         if self.path.exists():
             try:
                 raw = json.loads(self.path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
+                if not isinstance(raw, dict):
+                    raise ValueError("config.json is not an object")
+                return _migrate(_deep_merge(DEFAULTS, raw))
+            except Exception:  # noqa: BLE001 - unreadable, half-written or nonsense: keep a copy, start fresh
+                log.exception("data/config.json couldn't be loaded; saved as config.broken.json, using defaults")
                 backup = self.path.with_suffix(".broken.json")
                 try:
                     self.path.replace(backup)
                 except OSError:
                     pass
-        return _migrate(_deep_merge(DEFAULTS, raw))
+        return _migrate(_deep_merge(DEFAULTS, {}))
 
     def save(self) -> None:
         with self._lock:

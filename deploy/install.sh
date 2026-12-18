@@ -54,6 +54,9 @@ sudo tee /etc/systemd/system/pixelportal.service >/dev/null <<EOF
 Description=Pixel Portal retro game hub
 Wants=network-online.target
 After=network-online.target
+# keep retrying forever (no "start limit hit"); after 3 failed starts the app itself
+# drops into safe mode, see server/pixelportal/safety.py
+StartLimitIntervalSec=0
 
 [Service]
 User=$APP_USER
@@ -62,7 +65,7 @@ Environment=PYTHONPATH=$APP_DIR/server
 Environment=PIXELPORTAL_PORT=8080
 ExecStart=$APP_DIR/.venv/bin/python -m pixelportal
 Restart=always
-RestartSec=2
+RestartSec=5
 
 [Install]
 WantedBy=multi-user.target
@@ -130,7 +133,9 @@ if [[ -f "$BOOT_CFG" ]]; then
   # The kernel reports the button as key KEY_PROG1 (148), which only Pixel Portal acts on.
   # GPIO3 also wakes a shut-down Pi in firmware, so the same button turns it back on.
   if ! grep -q "^dtoverlay=gpio-key,gpio=3" "$BOOT_CFG"; then
-    echo "dtoverlay=gpio-key,gpio=3,active_low=1,gpio_pull=up,keycode=148" | sudo tee -a "$BOOT_CFG" >/dev/null
+    # [all]: config.txt often ends inside a model-specific section like [cm5]
+    printf '\n[all]\n# Pixel Portal power button (GPIO3 / pin 5 to ground)\ndtoverlay=gpio-key,gpio=3,active_low=1,gpio_pull=up,keycode=148\n' \
+      | sudo tee -a "$BOOT_CFG" >/dev/null
     NEED_REBOOT=1
   fi
   if grep -q "^dtparam=i2c_arm=on" "$BOOT_CFG"; then

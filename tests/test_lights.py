@@ -130,3 +130,26 @@ def test_engine_drives_one_strip_for_all_cubes():
         await eng.apply(4)
         assert gov.state["10.0.0.9"]["on"] is False
     asyncio.run(go())
+
+
+def test_bad_light_config_never_raises():
+    """A typo in a color or an unreachable strip must not break switching consoles."""
+    async def go():
+        cfg = cfg_with_strips()
+        cfg["lights"]["ambient"] = "not-a-color"
+        cfg["lights"]["devices"]["d2"]["ip"] = None
+        eng = LightEngine(MockGovee(), lambda: cfg, lambda i: "zzz")
+        await eng.apply(3)
+        await eng.apply(None)
+    asyncio.run(go())
+
+
+def test_govee_send_survives_bad_ip():
+    from pixelportal.govee import GoveeLan
+
+    async def go():
+        g = GoveeLan()
+        await g.send("not an ip", "turn", {"value": 1})
+        await g.send(None, "turn", {"value": 1})
+        await g.close()
+    asyncio.run(go())

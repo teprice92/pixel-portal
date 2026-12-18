@@ -65,3 +65,20 @@ def test_unreachable_switch_raises():
             await sw.query()
         assert not sw.connected and sw.last_error
     asyncio.run(go())
+
+
+def test_unreachable_or_blank_switch_raises_cleanly():
+    """Callers (the poll loop, the select API) catch these; they must be ordinary errors."""
+    import asyncio
+
+    from pixelportal.tesmart import TesmartSwitch
+
+    async def go():
+        for host in ("127.0.0.1", "", None):
+            sw = TesmartSwitch(host, 1, timeout=0.3)
+            try:
+                await sw.query()
+            except (OSError, ConnectionError, asyncio.TimeoutError, ValueError, TypeError):
+                pass
+            assert not sw.connected and sw.last_error
+    asyncio.run(go())

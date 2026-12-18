@@ -11,7 +11,7 @@ self-update must work **with no internet**.
   - `config.py` `data/config.json`, merged over `DEFAULTS` on every load
   - `tesmart.py` switch protocol (`AA BB 03 <cmd> <val> EE`), `govee.py` LAN UDP + segment packets,
     `lights.py` light planning (whole strips + RGBIC segments), `alexa.py` SSDP/WeMo emulation,
-    `system.py` git self-update / restart / reboot, `power.py` GPIO power button + backlight,
+    `system.py` git self-update / restart / reboot, `power.py` GPIO power button + backlight (boot-loop guards), `safety.py` crash counter → safe mode,
     `mocks.py` fake switch + fake Govee
 - `web/` — vanilla HTML/CSS/ES-modules, **no build step**. `js/app.js` main grid,
   `js/sheets.js` theme picker / console editor / settings, `js/theme-engine.js`, `js/keyboard.js`

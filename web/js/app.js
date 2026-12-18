@@ -142,6 +142,7 @@ function wireDock() {
 // ---------- live connection ----------
 let ws = null;
 let wasRestarting = false;
+let safeWarned = false;
 function connect() {
   ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
   ws.onmessage = (ev) => {
@@ -152,6 +153,10 @@ function connect() {
       configureSound(msg.ui);
       if (themeChanged) applyTheme(msg.ui.theme); else render();
       showScreenOff(!msg.power.screen_on);
+      if (msg.safe_mode && !safeWarned) {
+        safeWarned = true;
+        toast("Safe mode: Pixel Portal failed to start a few times, so the power button and Alexa are off until the next restart.", true);
+      }
       document.dispatchEvent(new CustomEvent("pp-state", { detail: msg }));
       if (wasRestarting) { wasRestarting = false; location.reload(); }
     } else if (msg.type === "selected" && msg.source === "alexa") {

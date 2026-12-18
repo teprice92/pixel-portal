@@ -138,7 +138,8 @@ class TesmartSwitch:
                         if parse_status(buf, self.zero_based) is not None:
                             return buf
                     return buf
-                except (OSError, ConnectionError, asyncio.TimeoutError) as exc:
+                except (OSError, ConnectionError, asyncio.TimeoutError, ValueError, TypeError) as exc:
+                    # ValueError/TypeError: a blank or mistyped host in Settings
                     self.last_error = f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
                     self._drop()
                     if attempt == 2:
