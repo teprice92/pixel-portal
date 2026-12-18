@@ -36,6 +36,18 @@ if [[ -n "${PIXELPORTAL_ROTATE:-}" && "${PIXELPORTAL_ROTATE}" != "0" ]] && comma
   [[ -n "$OUT" ]] && wlr-randr --output "$OUT" --transform "$PIXELPORTAL_ROTATE"
 fi
 
+# A big HDMI monitor makes a Pi 3 draw 2-4x the pixels of the Touch Display 2, so taps get laggy.
+# PIXELPORTAL_RESOLUTION=1280x720 in data/kiosk.env runs HDMI screens at that mode (the UI's design size).
+if [[ -n "${PIXELPORTAL_RESOLUTION:-}" ]] && command -v wlr-randr >/dev/null; then
+  for OUT in $(wlr-randr | awk '/^HDMI/ {print $1}'); do
+    if wlr-randr --output "$OUT" --mode "$PIXELPORTAL_RESOLUTION" >>"$LOG" 2>&1; then
+      log "$OUT set to $PIXELPORTAL_RESOLUTION"
+    else
+      log "$OUT doesn't offer $PIXELPORTAL_RESOLUTION (see: wlr-randr)"
+    fi
+  done
+fi
+
 # wait (up to 90 s) for the server
 for _ in $(seq 1 90); do
   curl -fs "${URL}api/state" >/dev/null 2>&1 && break
