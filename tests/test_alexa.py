@@ -39,7 +39,9 @@ def test_device_http_round_trip():
         resp = await http("POST /upnp/control/basicevent1 HTTP/1.1\r\n"
                           'SOAPACTION: "urn:Belkin:service:basicevent:1#SetBinaryState"\r\n'
                           f"Content-Length: {len(body)}\r\n\r\n{body}")
-        assert "SetBinaryStateResponse" in resp and calls == [True]
+        assert "SetBinaryStateResponse" in resp
+        await asyncio.sleep(0.05)   # the change runs in the background
+        assert calls == [True]
         await hub.stop()
     asyncio.run(go())
 
@@ -63,3 +65,28 @@ def test_waits_for_the_network(monkeypatch):
         assert hub2_ip == "192.168.1.50"
     asyncio.run(go())
 
+
+
+def test_alexa_gets_an_answer_even_if_switching_fails():
+    """No HDMI switch (or a slow one) must not make Alexa say the device isn't responding."""
+    async def go():
+        async def broken(on):
+            await asyncio.sleep(3)
+            raise ConnectionError("switch unreachable")
+
+        hub = AlexaHub(ip="127.0.0.1")
+        dev = VirtualDevice("port1", "NES", 0, broken, lambda: False)
+        import socket
+        s = socket.socket(); s.bind(("127.0.0.1", 0)); dev.port = s.getsockname()[1]; s.close()
+        await hub.sync([dev])
+        body = ('<?xml version="1.0"?><s:Envelope><s:Body><u:SetBinaryState>'
+                '<BinaryState>1</BinaryState></u:SetBinaryState></s:Body></s:Envelope>')
+        r, w = await asyncio.open_connection("127.0.0.1", dev.port)
+        w.write(("POST /upnp/control/basicevent1 HTTP/1.1\r\n"
+                 f"Content-Length: {len(body)}\r\n\r\n{body}").encode())
+        await w.drain()
+        resp = (await asyncio.wait_for(r.read(), 1.0)).decode()   # well before the 3 s switch delay
+        w.close()
+        assert "200 OK" in resp and "SetBinaryStateResponse" in resp
+        await hub.stop()
+    asyncio.run(go())

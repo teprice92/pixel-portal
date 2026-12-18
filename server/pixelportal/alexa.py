@@ -138,6 +138,7 @@ class AlexaHub:
         self._ssdp: asyncio.DatagramTransport | None = None
         self.running = False
         self.last_error: str | None = None
+        self._jobs: set[asyncio.Task] = set()
 
     async def start(self) -> None:
         if self._ssdp:
@@ -205,6 +206,13 @@ class AlexaHub:
             self._ssdp = None
         self.running = False
 
+    @staticmethod
+    async def _change(dev: VirtualDevice, on: bool) -> None:
+        try:
+            await dev.on_change(on)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Alexa: %s -> %s failed: %s", dev.name, "on" if on else "off", exc)
+
     async def _http(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter, dev: VirtualDevice) -> None:
         try:
             head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), 5)
@@ -224,7 +232,13 @@ class AlexaHub:
                     m2 = re.search(r"<BinaryState>(\d)</BinaryState>", body)
                     on = bool(m2 and m2.group(1) == "1")
                     log.info("Alexa: %s -> %s", dev.name, "on" if on else "off")
-                    await dev.on_change(on)
+                    # Answer Alexa straight away and do the work in the background: switching
+                    # waits on the HDMI switch (up to a few seconds, or an error if it's
+                    # unplugged), and a slow or missing reply makes Alexa say the device
+                    # isn't responding.
+                    job = asyncio.create_task(self._change(dev, on))
+                    self._jobs.add(job)
+                    job.add_done_callback(self._jobs.discard)
                     payload = SOAP.format(action="SetBinaryState", state=int(on))
                 else:
                     payload = SOAP.format(action="GetBinaryState", state=int(dev.get_state()))
