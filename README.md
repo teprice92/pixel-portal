@@ -157,8 +157,9 @@ vcgencmd get_throttled                                # anything but 0x0 = power
   Raspberry Pi: no blur, moving backgrounds or particles, which is what a Pi 3 can't keep up with.
 - **On a big HDMI monitor** a Pi 3 has 2-4x more pixels to draw than on the Touch Display 2.
   Add `PIXELPORTAL_RESOLUTION=1280x720` to `data/kiosk.env` (the UI's design size) and reboot.
-- **Button icons missing** (🌈 🎨 ...): the Pi has no emoji font. `install.sh` installs one; or run
-  `sudo apt install fonts-noto-color-emoji` and reload the screen.
+- **Button icons** (🌈 🎨 ⚙ ...) come from small fonts bundled with the app (`web/fonts/PPIcons-*`),
+  so they show even though Raspberry Pi OS has no emoji font. Added a new symbol to the UI? Run
+  `python tools/make_icon_fonts.py`.
 - **Alexa says "waiting for the network"** right after boot: it starts by itself once Wi-Fi is up,
   and restarts if the Pi's address changes.
 - **A broken `data/config.json`** is moved aside to `config.broken.json` and defaults are used.

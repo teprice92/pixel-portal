@@ -100,7 +100,9 @@ export function contrast(a, b) {
   return (x + 0.05) / (y + 0.05);
 }
 
-const fontStack = (f) => `"${f}", ${FALLBACK[f] || "system-ui, sans-serif"}`;
+// "PP Icons" (web/css/icon-fonts.css) supplies the button symbols/emoji, so they show even where
+// the device has no emoji font (Raspberry Pi OS).
+const fontStack = (f) => `"${f}", "PP Icons", ${FALLBACK[f] || "system-ui, sans-serif"}`;
 
 const TILE_STYLES = {
   flat: { "--tile-bg": "var(--panel)", "--tile-border": "var(--border-w) solid var(--line)", "--tile-shadow": "none" },

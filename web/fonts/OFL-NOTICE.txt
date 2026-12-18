@@ -3,3 +3,7 @@ All fonts in this folder are licensed under the SIL Open Font License 1.1
 Press Start 2P (CodeMan38), VT323 (Peter Hull), Silkscreen (Jason Kottke),
 Orbitron (Matt McInerney), Exo 2 (Natanael Gama), Bungee (David Jonathan Ross),
 Russo One (Jovanny Lemonad), Audiowide (Astigmatic), Monoton (Vernon Adams).
+
+PPIcons-*.woff2 are subsets (only the symbols the UI uses, made by tools/make_icon_fonts.py) of
+Noto Color Emoji, Noto Sans Symbols, Noto Sans Symbols 2 and Noto Sans Math (Google, SIL OFL 1.1),
+renamed "PP Icons ..." as modified versions.

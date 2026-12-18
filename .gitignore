@@ -8,3 +8,4 @@ data/*
 # Blender working files (regenerate with hardware/case/build_case.py)
 *.blend
 *.blend1
+tools/.font-cache/
