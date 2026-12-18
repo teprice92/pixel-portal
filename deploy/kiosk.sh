@@ -59,6 +59,9 @@ while true; do
     sleep 5
     continue
   fi
+  # No browser is using the profile, so any lock files are stale (power cut, or a hostname change,
+  # which makes Chromium think another computer has the profile open and quit at once).
+  rm -f "$PROFILE"/Singleton{Lock,Socket,Cookie} 2>/dev/null
   # clear "restore pages?" prompts after a power cut
   sed -i 's/"exited_cleanly":false/"exited_cleanly":true/; s/"exit_type":"[^"]*"/"exit_type":"Normal"/' \
     "$PROFILE/Default/Preferences" 2>/dev/null || true
