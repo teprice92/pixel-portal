@@ -58,3 +58,8 @@ def test_upload_rejects_non_images(client):
     assert r.status_code == 200
     got = client.get(r.json()["url"])
     assert got.status_code == 200 and "default-src 'none'" in got.headers["content-security-policy"]
+
+
+def test_performance_setting_validated(client):
+    assert client.put("/api/settings/ui", json={"performance": "turbo"}).status_code == 400
+    assert client.put("/api/settings/ui", json={"performance": "lite"}).json()["performance"] == "lite"

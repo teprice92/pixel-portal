@@ -131,6 +131,7 @@ class _SSDP(asyncio.DatagramProtocol):
 
 class AlexaHub:
     def __init__(self, ip: str | None = None):
+        self._fixed_ip = ip              # tests pass one; otherwise looked up at each start
         self.ip = ip or local_ip()
         self.devices: dict[str, VirtualDevice] = {}
         self._servers: dict[str, asyncio.AbstractServer] = {}
@@ -140,6 +141,11 @@ class AlexaHub:
 
     async def start(self) -> None:
         if self._ssdp:
+            return
+        # Look the address up now, not at import: at boot the app often starts before Wi-Fi is up.
+        self.ip = self._fixed_ip or local_ip()
+        if self.ip.startswith("127."):
+            self.last_error = "waiting for the network (no IP address yet)"
             return
         loop = asyncio.get_running_loop()
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
@@ -160,6 +166,7 @@ class AlexaHub:
             return
         self._ssdp, _ = await loop.create_datagram_endpoint(lambda: _SSDP(self), sock=sock)
         self.running = True
+        self.last_error = None
         log.info("Alexa emulation on %s", self.ip)
 
     async def sync(self, wanted: list[VirtualDevice]) -> None:

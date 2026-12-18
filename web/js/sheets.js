@@ -1,5 +1,5 @@
 // Pop-up screens: theme picker, console editor, settings (incl. system/update).
-import { app, applyTheme, badgeStyle, portBadge, portColor } from "./app.js";
+import { LOW_END, app, applyTheme, badgeStyle, portBadge, portColor } from "./app.js";
 import { MODERN, badgeEl } from "./badges.js";
 import { textField } from "./keyboard.js";
 import { themeSound } from "./sounds.js";
@@ -272,6 +272,10 @@ const PAGES = {
         h("span", { class: "hint" }, "0 = never")),
       field("Badge style", badgePicker(ui.badge_style || "theme")),
       field("Grid columns", stepper(ui.columns, { min: 2, max: 4, step: 1 }, debounce((v) => put("ui", { columns: v })))),
+      field("Effects", choice([["auto", "Auto"], ["lite", "Lite"], ["full", "Full"]], ui.performance || "auto",
+        (v) => put("ui", { performance: v })),
+        h("span", { class: "hint" }, "Lite turns off blur, moving backgrounds and particles so a Raspberry Pi stays snappy. ",
+          `Auto uses ${LOW_END ? "Lite on this device" : "Full on this device"}.`)),
     ];
   },
 

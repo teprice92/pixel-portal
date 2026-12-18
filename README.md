@@ -148,11 +148,17 @@ vcgencmd get_throttled                                # anything but 0x0 = power
 ```
 - **The app** restarts itself if it stops (every 5 s). After 3 failed starts in a row it starts in
   **safe mode**: no power button and no Alexa, so the screen and the switch keep working. The screen
-  says so. It goes back to normal by itself once a start succeeds. Force it with `PIXELPORTAL_SAFE=1`.
+  says so. It goes back to normal by itself once a start succeeds. Stopping, restarting or rebooting normally doesn't count as a failed start. Force it with `PIXELPORTAL_SAFE=1`.
 - **The screen keeps reloading** while the app log looks fine: that's the kiosk browser, not the app.
   Its log is `~/.cache/pixelportal/kiosk.log`. Only one kiosk runs even if the desktop starts it twice,
   and if Chromium keeps closing it's retried more slowly and then without GPU acceleration.
   To always run without the GPU, add `PIXELPORTAL_KIOSK_GPU=0` to `data/kiosk.env`.
+- **Slow or laggy taps:** *Settings → Display → Effects*. **Auto** (the default) uses **Lite** on a
+  Raspberry Pi: no blur, moving backgrounds or particles, which is what a Pi 3 can't keep up with.
+- **Button icons missing** (🌈 🎨 ...): the Pi has no emoji font. `install.sh` installs one; or run
+  `sudo apt install fonts-noto-color-emoji` and reload the screen.
+- **Alexa says "waiting for the network"** right after boot: it starts by itself once Wi-Fi is up,
+  and restarts if the Pi's address changes.
 - **A broken `data/config.json`** is moved aside to `config.broken.json` and defaults are used.
 - **The HDMI switch or lights being off or unreachable** never stops the app: the switch shows as
   disconnected and is retried every few seconds, and light commands are simply dropped.

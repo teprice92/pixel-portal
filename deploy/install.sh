@@ -39,7 +39,9 @@ say "Installing system packages"
 sudo apt-get update -y
 CHROME_PKG=chromium
 apt-cache show chromium >/dev/null 2>&1 || CHROME_PKG=chromium-browser
-sudo apt-get install -y git python3-venv python3-pip "$CHROME_PKG" wlr-randr curl
+# fonts-noto-color-emoji + fonts-symbola: the UI's button icons (🌈 🎨 ⏻ ...); Raspberry Pi OS has no emoji font
+sudo apt-get install -y git python3-venv python3-pip "$CHROME_PKG" wlr-randr curl fonts-noto-color-emoji
+sudo apt-get install -y fonts-symbola 2>/dev/null || true
 
 say "Python environment"
 cd "$APP_DIR"

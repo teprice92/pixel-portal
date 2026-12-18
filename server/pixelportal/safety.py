@@ -3,7 +3,8 @@
 systemd restarts Pixel Portal whenever it exits. If something makes it die during start-up
 (a bad config value, a hardware quirk, ...), that would repeat forever. So every start is
 counted in ``data/startup.json``, and the count is reset once the app has stayed up for
-``HEALTHY_AFTER`` seconds. After ``SAFE_AFTER`` failed starts in a row the app starts in
+``HEALTHY_AFTER`` seconds, or when it shuts down cleanly (``systemctl stop/restart``, a reboot,
+an update), so only real crashes count. After ``SAFE_AFTER`` failed starts in a row the app starts in
 **safe mode**: the optional extras (power button, Alexa) are skipped so the
 touch screen and the HDMI switch keep working, and the UI says so.
 """
@@ -50,6 +51,11 @@ def begin(path: Path = STARTUP_FILE) -> bool:
                     "(power button and Alexa skipped). Check: journalctl -u pixelportal -b", previous)
         return True
     return False
+
+
+def clean_exit(path: Path = STARTUP_FILE) -> None:
+    """The app is shutting down normally: that wasn't a failed start."""
+    _write(path, 0)
 
 
 async def mark_healthy(path: Path = STARTUP_FILE, after: float = HEALTHY_AFTER) -> None:

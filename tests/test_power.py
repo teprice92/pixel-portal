@@ -228,3 +228,13 @@ def test_safe_mode_after_repeated_failed_starts(tmp_path, monkeypatch):
     assert safety.begin(f) is False
     f.write_text("garbage")
     assert safety.begin(f) is False
+
+
+def test_clean_exit_resets_the_crash_count(tmp_path, monkeypatch):
+    from pixelportal import safety
+    monkeypatch.delenv("PIXELPORTAL_SAFE", raising=False)
+    f = tmp_path / "startup.json"
+    for _ in range(safety.SAFE_AFTER):   # stop/start several times in a row...
+        safety.begin(f)
+        safety.clean_exit(f)             # ...each one a normal stop
+    assert safety.begin(f) is False

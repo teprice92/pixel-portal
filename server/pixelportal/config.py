@@ -73,6 +73,7 @@ DEFAULTS: dict[str, Any] = {
         "screensaver_minutes": 5,   # 0 = never
         "columns": 4,
         "badge_style": "theme",     # theme | classic | <pixel style> | modern-card | modern-glass | modern-minimal
+        "performance": "auto",      # auto (lite on a Raspberry Pi / low-memory device) | lite | full
     },
     "system": {
         "update_remote": "origin",

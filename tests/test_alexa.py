@@ -42,3 +42,24 @@ def test_device_http_round_trip():
         assert "SetBinaryStateResponse" in resp and calls == [True]
         await hub.stop()
     asyncio.run(go())
+
+
+def test_waits_for_the_network(monkeypatch):
+    """At boot the app can start before Wi-Fi: Alexa must wait (and be retried), not give up."""
+    from pixelportal import alexa
+
+    async def go():
+        monkeypatch.setattr(alexa, "local_ip", lambda: "127.0.0.1")
+        hub = AlexaHub()
+        await hub.start()
+        assert not hub.running and "network" in hub.last_error
+        monkeypatch.setattr(alexa, "local_ip", lambda: "192.168.1.50")
+        hub2_ip = None
+        try:
+            await hub.start()          # binding UDP 1900 may fail here; the IP must be fresh either way
+        finally:
+            hub2_ip = hub.ip
+            await hub.stop()
+        assert hub2_ip == "192.168.1.50"
+    asyncio.run(go())
+

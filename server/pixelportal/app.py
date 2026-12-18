@@ -33,6 +33,7 @@ ALLOWED_UPLOADS = {"png", "jpg", "jpeg", "webp", "gif", "svg"}
 HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 SHORT_PRESS = ("screen", "none")
 HOLD_ACTIONS = ("shutdown", "reboot", "none")
+PERFORMANCE = ("auto", "lite", "full")
 
 
 def load_consoles() -> list[dict]:
@@ -248,6 +249,28 @@ class Hub:
             wait = self._setting("switch", "poll_seconds", 2.0, 1)
             await asyncio.sleep(wait if self.switch.connected else max(wait, 5))
 
+    async def alexa_loop(self) -> None:
+        """Keep Alexa going: start it once the network is up, and restart it if the Pi's
+        address changes (Alexa is told the address, so a stale one breaks discovery)."""
+        from .alexa import local_ip
+        while True:
+            await asyncio.sleep(15)
+            try:
+                if SAFE or not self.cfg.data["alexa"]["enabled"]:
+                    continue
+                if self.alexa.running and self.alexa.ip != local_ip():
+                    log.info("network address changed: restarting Alexa")
+                    await self.alexa.stop()
+                if not self.alexa.running:
+                    was = self.alexa.last_error
+                    await self.sync_alexa()
+                    if self.alexa.running or self.alexa.last_error != was:
+                        await self.broadcast()
+            except asyncio.CancelledError:
+                raise
+            except Exception:  # noqa: BLE001
+                log.exception("Alexa check failed")
+
     async def idle_loop(self) -> None:
         while True:
             await asyncio.sleep(15)
@@ -280,7 +303,8 @@ class Hub:
                 self.cfg.data["lights"]["devices"] = devs
                 for i, port in enumerate(self.cfg.data["ports"]):
                     port["lights"] = [f"{strip}#{3 * i + k}" for k in (1, 2, 3)]
-        self.tasks += [asyncio.create_task(self.poll_loop()), asyncio.create_task(self.idle_loop())]
+        self.tasks += [asyncio.create_task(self.poll_loop()), asyncio.create_task(self.idle_loop()),
+                       asyncio.create_task(self.alexa_loop())]
         if not MOCK and not SAFE:
             try:
                 self.button.start()
@@ -306,6 +330,8 @@ class Hub:
                 await step
             except Exception:  # noqa: BLE001
                 log.exception("error while stopping")
+        if os.environ.get("PIXELPORTAL_COUNTED") == "1":
+            safety.clean_exit()   # a normal stop/restart/reboot isn't a crash
 
 
 hub = Hub()
@@ -443,6 +469,8 @@ async def update_settings(section: str, body: dict = Body(...)):
                 body["hold_seconds"] = max(2, min(10, int(body["hold_seconds"])))
             except (TypeError, ValueError):
                 raise HTTPException(400, "bad hold_seconds") from None
+    if section == "ui" and "performance" in body and body["performance"] not in PERFORMANCE:
+        raise HTTPException(400, "bad performance setting")
     if section == "lights" and "mode" in body and body["mode"] not in MODES:
         raise HTTPException(400, "bad mode")
     if section == "lights" and "devices" in body:

@@ -1,6 +1,6 @@
 // Pixel Portal main screen: console grid, dock, live state over WebSocket.
 import { ThemeEngine } from "./theme-engine.js";
-import { setParticles } from "./particles.js";
+import { pauseParticles, setParticles } from "./particles.js";
 import { configure as configureSound, themeSound } from "./sounds.js";
 import { $, $$, api, h, toast } from "./ui.js";
 import { openEditor, openSettings, openThemes } from "./sheets.js";
@@ -67,6 +67,19 @@ function render() {
   if (!app.state) return;
   renderGrid();
   renderChrome();
+}
+
+// ---------- performance ----------
+// A Raspberry Pi (3 especially) can't keep up with blur, moving backgrounds and particles:
+// every frame gets repainted and taps feel laggy. "auto" picks lite mode there.
+const ua = `${navigator.userAgent} ${navigator.platform}`;
+export const LOW_END = (navigator.deviceMemory && navigator.deviceMemory <= 2)
+  || (/aarch64|armv7|armv8|arm64/i.test(ua) && !/Android|iPhone|iPad/i.test(ua));
+function setPerformance(mode) {
+  const lite = mode === "lite" || (mode !== "full" && LOW_END);
+  if (document.documentElement.dataset.lite === String(lite)) return;
+  document.documentElement.dataset.lite = String(lite);
+  pauseParticles(lite);
 }
 
 // ---------- theme ----------
@@ -150,6 +163,7 @@ function connect() {
     if (msg.type === "state") {
       const themeChanged = !app.state || app.state.ui.theme !== msg.ui.theme;
       app.state = msg;
+      setPerformance(msg.ui.performance || "auto");
       configureSound(msg.ui);
       if (themeChanged) applyTheme(msg.ui.theme); else render();
       showScreenOff(!msg.power.screen_on);

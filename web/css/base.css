@@ -382,3 +382,12 @@ html[data-overlay="grid"] #overlay::before {
   .field { grid-template-columns: 1fr; }
   .input { min-width: 0; width: 100%; }
 }
+
+/* ---------- lite mode (Settings → Display → Effects; Auto = on a Raspberry Pi) ----------
+   Everything here forces a repaint of large areas every frame, which a Pi 3 can't keep up with. */
+html[data-lite="true"] #bg-art { animation: none; inset: 0; }
+html[data-lite="true"] * { backdrop-filter: none !important; }
+html[data-lite="true"] *, html[data-lite="true"] *::before, html[data-lite="true"] *::after {
+  animation-iteration-count: 1 !important;   /* one-shot animations (taps, sheets) still play */
+}
+html[data-lite="true"] .tile { transition: transform .12s ease; }

@@ -7,6 +7,7 @@ let parts = [];
 let kind = "none";
 let colors = [];
 let raf = 0;
+let paused = false;   // lite mode
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 
 function size() {
@@ -37,7 +38,7 @@ function spawn(initial) {
 
 function draw() {
   raf = 0;
-  if (kind === "none" || document.hidden || reduced.matches) { ctx.clearRect(0, 0, canvas.width, canvas.height); return; }
+  if (kind === "none" || paused || document.hidden || reduced.matches) { ctx.clearRect(0, 0, canvas.width, canvas.height); return; }
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   const w = canvas.width, h = canvas.height;
   for (let i = 0; i < parts.length; i++) {
@@ -99,6 +100,12 @@ export function setParticles(theme) {
   const n = Math.round(base * cfg.density);
   parts = Array.from({ length: n }, () => spawn(true));
   if (!raf) raf = requestAnimationFrame(draw);
+}
+
+/** Lite mode: stop drawing particles (they redraw the whole screen every frame). */
+export function pauseParticles(on) {
+  paused = on;
+  if (!on && !raf) raf = requestAnimationFrame(draw);
 }
 
 document.addEventListener("visibilitychange", () => { if (!document.hidden && !raf) raf = requestAnimationFrame(draw); });

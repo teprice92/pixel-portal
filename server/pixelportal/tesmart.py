@@ -111,7 +111,10 @@ class TesmartSwitch:
 
     async def _send(self, payload: bytes, expect_reply: bool) -> bytes:
         async with self._lock:
-            for attempt in (1, 2):
+            # A live connection gets one retry (it may have gone stale). A switch that's already
+            # known to be unreachable gets one try, so a tap fails in ~2 s instead of ~4 s.
+            tries = 2 if self.connected else 1
+            for attempt in range(1, tries + 1):
                 try:
                     await self._ensure()
                     assert self._reader and self._writer
@@ -142,7 +145,7 @@ class TesmartSwitch:
                     # ValueError/TypeError: a blank or mistyped host in Settings
                     self.last_error = f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
                     self._drop()
-                    if attempt == 2:
+                    if attempt == tries:
                         raise
             return b""
 
