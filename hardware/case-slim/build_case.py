@@ -307,10 +307,12 @@ class Button:
         return a + prism_x(self.disc(self.R), self.xw, self.xw + self.FT)
 
     def carrier(self):
-        h = self.h
-        a = prism_x(self.rect(-h, h, -h, h), self.xw, self.xw + self.t)
-        a += prism_x(self.rect(0, self.tab, -4, 4), self.xw, self.xw + self.t)
+        h, w, back, c = self.h, self.h - .15, self.xw + self.t - .1, 1.0  # 0.35 mm a side in the channel, 0.3 front to back
+        a = hull([(x, *p) for x in (self.xw, back) for p in self.rect(-h + c, h, -w, w)]
+                 + [(x, *p) for x in (self.xw + c, back - c) for p in self.rect(-h, h, -w + c, w - c)])   # tapered nose
+        a += prism_x(self.rect(0, self.tab, -4, 4), self.xw, back)
         a -= prism_x(self.disc(self.R + .3), self.xw - 1, self.xw + self.FT + 1.0)
+        a -= prism_x(self.rect(-h - 1, 0, -self.R - .3, self.R + .3), self.xw - 1, self.xw + self.FT + 1.0)   # open nose: slides past the cap's flange
         a -= prism_x(self.rect(-3.15, 3.15, -3.7, 3.7), self.xp, self.xp + SWITCH_H)
         for a0 in (-2.25, 2.25):
             for b0 in (-3.25, 3.25):
@@ -631,8 +633,12 @@ def main():
         check(hit(at(cap, .05), sw) < .01 and hit(at(cap, p + .05), sw) > .1, "cap clicks the switch, and rests clear of it")
         check(hit(at(car, .05), shell) < .01, "switch carrier fits its channel")
         check(hit(car.translate((0, *(UP * 1.5))), hw["lcd_module"]) > .1, "display keeps the carrier in")
-        out = max(hit(car.translate((.05, *(UP * d))), shell) for d in range(0, 60, 3))
-        check(out < .01, "carrier slides in from the open side", f"carrier can't be slid in: {out:.1f} mm³")
+        way = [(3.9, d) for d in range(40, -1, -1)] + [(x, 0) for x in np.arange(3.8, 0, -.2)]   # down the channel, then out
+        out = max(hit(cap.translate((x, *(UP * d))), shell) for x, d in way)
+        check(out < .01, "cap goes in through the carrier's channel", f"cap can't be put in: {out:.1f} mm³")
+        seated = shell + at(cap, .05)                                    # the cap is already in when the carrier follows
+        out = max(hit((car + at(sw, -.02)).translate((.05, *(UP * d))), seated) for d in np.arange(0, 40, .5))
+        check(out < .01, "carrier and switch slide in past the cap", f"carrier can't be slid in: {out:.1f} mm³")
 
     print("=== PRINT ===")
     beds = {"frame": FACE_DOWN, "shell": BACK_DOWN, "button_cap": X_DOWN, "button_carrier": X_DOWN}

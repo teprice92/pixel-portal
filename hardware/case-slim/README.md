@@ -57,8 +57,17 @@ but its cable shows above the screen.
 
 ## Assembly
 1. Heat-set two inserts into the shell's front lip, from below. For a shoe, set two more in the foot.
-2. Push the button cap out through the left side from inside. Put the switch in the carrier and slide the carrier in
-   behind the cap. Wire it as in the original's [step 4](../case/README.md#assembly).
+2. Power button, **before the display goes in**, in this order:
+   - Drop the **cap** into the channel on the inside of the left wall, and push it out through the round hole until
+     its flange sits flat against the wall.
+   - Press the switch into the **carrier**, plunger on the open-pocket side, legs through the four holes. Solder two
+     wires to diagonally opposite legs and trim the other two.
+   - Slide the carrier down the channel behind the cap: **open end first**, pocket facing the cap, long tab towards
+     you. It stops with the switch centred behind the cap; press the cap to feel it click.
+   - The wires go to header pin 5 (GPIO3) and pin 9 (ground).
+
+   Carriers printed before 23 December 2026 have a closed rim that hits the cap's flange and can't slide in. Print the
+   new `button_carrier.stl`, or cut away the rim at the end opposite the tab, 2.5 mm deep, between the two side walls.
 3. Bolt the Pi to the display and connect the ribbon and power lead. USB goes to the right, seen from the front.
 4. Lay the frame face down and drop the display in, glass down.
 5. Hook the shell's two **tongues** into the slots at the top of the frame with the shell tipped up about 12°, then
