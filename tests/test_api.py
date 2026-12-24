@@ -91,3 +91,9 @@ def test_select_tells_other_screens_who_switched(client):
             if msg.get("type") == "selected":
                 break
         assert msg == {"type": "selected", "port": 2, "source": "touch", "client": "phone-123"}
+
+
+def test_switch_page_opens(client):
+    r = client.post("/api/switch/page").json()
+    assert r["ok"] and r["port"] == 8081
+    assert client.hub.switch_page.running

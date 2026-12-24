@@ -16,14 +16,14 @@ from fastapi import Body, FastAPI, HTTPException, Request, WebSocket, WebSocketD
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import netinfo, safety, system
+from . import netinfo, safety, switchpage, system
 from .audio import Volume
 from .alexa import AlexaHub, VirtualDevice
 from .config import CONSOLES_DIR, NUM_PORTS, THEMES_DIR, UPLOADS_DIR, WEB_DIR, Config
 from .govee import GoveeLan
 from .govee import MAX_SEGMENTS
 from .lights import MODES, LightEngine, parse_target
-from .mocks import FakeTesmartServer, MockGovee
+from .mocks import FakeSwitchPage, FakeTesmartServer, MockGovee
 from .power import Backlight, Button
 from .tesmart import TesmartSwitch
 
@@ -68,10 +68,13 @@ class Hub:
         self.consoles = {c["id"]: c for c in load_consoles()}
         sw = self.cfg.data["switch"]
         self.switch = TesmartSwitch(sw["host"], sw["port"], sw["response_zero_based"])
+        self.switch_page = switchpage.SwitchPage(lambda: self.switch.host,
+                                                 int(os.environ.get("PIXELPORTAL_PORT", "8080")) + 1)
         self.govee = MockGovee() if MOCK else GoveeLan()
         self.lights = LightEngine(self.govee, lambda: self.cfg.data, self.port_color)
         self.alexa = AlexaHub()
         self.fake_switch: FakeTesmartServer | None = None
+        self.fake_page: FakeSwitchPage | None = None
         self.active: int | None = None
         self.clients: set[WebSocket] = set()
         self.last_activity = time.monotonic()
@@ -297,6 +300,8 @@ class Hub:
         if MOCK:
             self.fake_switch = await FakeTesmartServer().start()
             self.switch.configure("127.0.0.1", self.fake_switch.port, True)
+            self.fake_page = await FakeSwitchPage().start()
+            self.switch_page.web_port = self.fake_page.port
             if not self.cfg.data["lights"]["devices"]:
                 # Demo setup: one segmented RGBIC strip wrapping every cube,
                 # 3 segments per cube (the budget option), plus spare strips.
@@ -325,9 +330,12 @@ class Hub:
         if not self.screen_on:
             with contextlib.suppress(Exception):
                 self.backlight.set(True)   # never leave the screen dark across a restart
-        steps = [self.button.stop(), self.lights.stop_attract(), self.alexa.stop(), self.switch.close(), self.govee.close()]
+        steps = [self.button.stop(), self.lights.stop_attract(), self.alexa.stop(), self.switch.close(), self.govee.close(),
+                 self.switch_page.stop()]
         if self.fake_switch:
             steps.append(self.fake_switch.stop())
+        if self.fake_page:
+            steps.append(self.fake_page.stop())
         for step in steps:   # keep shutting down the rest even if one part complains
             try:
                 await step
@@ -500,10 +508,27 @@ async def switch_test():
     try:
         current = await hub.switch.query()
     except Exception as exc:  # noqa: BLE001
-        return {"ok": False, "message": f"Can't reach the switch: {exc or type(exc).__name__}"}
+        log.info("switch test failed: %s", exc or type(exc).__name__)
+        return {"ok": False, "message": await switchpage.diagnose(hub.switch.host, hub.switch.port)}
     await hub.broadcast()
     return {"ok": True, "message": f"Connected — the switch is on input {current}." if current
             else "Connected, but the switch didn't report its input."}
+
+
+@app.post("/api/switch/page")
+async def switch_page():
+    """Open the switch's own web page to this network for a while (see switchpage.py)."""
+    host, page = hub.switch.host, hub.switch_page
+    web = await switchpage.port_state(host, page.web_port)
+    if web == "silent":
+        return {"ok": False, "message": await switchpage.diagnose(host, hub.switch.port)}
+    if web == "refused":
+        return {"ok": False, "message": f"The device at {host} is on, but it has no web page (port 80 is closed)."}
+    try:
+        await page.start()
+    except OSError as exc:
+        raise _err(exc)
+    return {"ok": True, "port": page.port, "url": switchpage.page_url(page.port)}
 
 
 @app.post("/api/lights/discover")

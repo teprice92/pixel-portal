@@ -77,6 +77,44 @@ class FakeTesmartServer:
             writer.close()
 
 
+class FakeSwitchPage:
+    """A small stand-in for the switch's own web page."""
+    PAGE = (b"<!doctype html><title>Fake switch</title><link rel=stylesheet href=/style.css><h1>Fake TESmart</h1>"
+            b"<form method=post action=/save>IP address <input name=ip value=192.168.1.10> <button>Save</button></form>"
+            + b"<p>Mock page line</p>" * 60)
+
+    def __init__(self) -> None:
+        self.port = 0
+        self.requests: list[bytes] = []
+        self._server: asyncio.AbstractServer | None = None
+
+    async def start(self) -> "FakeSwitchPage":
+        self._server = await asyncio.start_server(self._handle, "127.0.0.1", 0)
+        self.port = self._server.sockets[0].getsockname()[1]
+        return self
+
+    async def stop(self) -> None:
+        if self._server:
+            self._server.close()
+
+    async def _handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        try:
+            head = await reader.readuntil(b"\r\n\r\n")
+            length = next((int(x.split(b":")[1]) for x in head.lower().split(b"\r\n") if x.startswith(b"content-length:")), 0)
+            self.requests.append(head + await reader.readexactly(length))
+            path = head.split(b" ")[1]
+            if path == b"/save":
+                writer.write(b"HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1/saved\r\nContent-Length: 0\r\n\r\n")
+            else:
+                kind, body = (b"text/css", b"body{font:20px sans-serif;background:#eef}") if path == b"/style.css" else (b"text/html", self.PAGE)
+                writer.write(b"HTTP/1.1 200 OK\r\nX-Frame-Options: DENY\r\nContent-Type: %s\r\nContent-Length: %d\r\n\r\n" % (kind, len(body)) + body)
+            await writer.drain()
+        except (OSError, asyncio.IncompleteReadError):
+            pass
+        finally:
+            writer.close()
+
+
 class MockGovee:
     """Drop-in for GoveeLan that records commands instead of sending UDP."""
 

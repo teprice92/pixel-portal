@@ -99,7 +99,14 @@ The TESmart ships as **192.168.1.10**, TCP port **5000**. Pick one:
   It sends only the switch's traffic over the cable, checks that the switch answers, and stays set after a reboot. It works
   even if your Wi-Fi is also 192.168.1.x. `bash deploy/switch-lan.sh off` undoes it.
 
-Then *Settings → Switch → Test*. To double-check how your unit numbers inputs:
+Then *Settings → Switch → Test*. If it fails, the message says what's wrong.
+
+**The switch's own web page:** *Settings → Switch → Open* shows it on the Pi's screen. From a phone or computer on your Wi-Fi,
+open Pixel Portal in the browser and press the same button; this works even when the switch is on a private cable. The page is
+passed through on port 8081, only after you press the button, and closes after 30 minutes without use. Until then anyone on
+your Wi-Fi can open it.
+
+To double-check how your unit numbers inputs:
 ```bash
 .venv/bin/python tools/tesmart_probe.py 192.168.1.10 --cycle
 ```
