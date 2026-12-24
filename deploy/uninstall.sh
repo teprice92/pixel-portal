@@ -4,6 +4,7 @@ set -u
 APP_USER="${SUDO_USER:-$USER}"
 APP_HOME="$(getent passwd "$APP_USER" | cut -d: -f6)"
 sudo systemctl disable --now pixelportal.service 2>/dev/null
+[[ -d /usr/share/plymouth/themes/pixelportal ]] && bash "$(dirname "${BASH_SOURCE[0]}")/splash.sh" off
 sudo rm -f /etc/systemd/system/pixelportal.service /etc/sudoers.d/pixelportal
 sudo systemctl daemon-reload
 sed -i '/deploy\/kiosk.sh/d' "$APP_HOME/.config/labwc/autostart" 2>/dev/null

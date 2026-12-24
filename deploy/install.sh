@@ -29,6 +29,8 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+case "$ROTATE" in ""|0|90|180|270) ;; *) echo "--rotate must be 0, 90, 180 or 270"; exit 1 ;; esac
+
 if [[ "$APP_USER" == "root" ]]; then
   echo "Run this as your normal user (it uses sudo when needed), not as root."; exit 1
 fi
@@ -105,7 +107,9 @@ Exec=$APP_DIR/deploy/kiosk.sh
 X-GNOME-Autostart-enabled=true
 EOF
 if [[ -n "$ROTATE" ]]; then
-  echo "PIXELPORTAL_ROTATE=$ROTATE" > "$APP_DIR/data/kiosk.env"
+  touch "$APP_DIR/data/kiosk.env"   # keep any other settings in there
+  sed -i '/^PIXELPORTAL_ROTATE=/d' "$APP_DIR/data/kiosk.env"
+  echo "PIXELPORTAL_ROTATE=$ROTATE" >> "$APP_DIR/data/kiosk.env"
 fi
 chown -R "$APP_USER": "$APP_HOME/.config" "$APP_DIR/data"
 

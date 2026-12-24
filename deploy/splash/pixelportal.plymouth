@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Pixel Portal
+Description=Swirling pixel portal
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/pixelportal
+ScriptFile=/usr/share/plymouth/themes/pixelportal/pixelportal.script

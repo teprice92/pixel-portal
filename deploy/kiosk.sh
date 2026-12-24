@@ -31,10 +31,37 @@ log "kiosk.sh started (pid $$)"
 
 # Touch Display 2 is portrait-native; Pixel Portal is designed for landscape.
 # Set PIXELPORTAL_ROTATE (0/90/180/270) with: bash deploy/install.sh --rotate 90
-if [[ -n "${PIXELPORTAL_ROTATE:-}" && "${PIXELPORTAL_ROTATE}" != "0" ]] && command -v wlr-randr >/dev/null; then
-  OUT=$(wlr-randr | awk '/^DSI/ {print $1; exit}')
-  [[ -n "$OUT" ]] && wlr-randr --output "$OUT" --transform "$PIXELPORTAL_ROTATE"
-fi
+# The desktop's own screen manager (kanshi) starts at the same moment and can put the screen back to its
+# saved rotation, or the screen may not be ready yet. So keep checking for the first two minutes.
+rotation_now() {  # prints "<output> <transform>" for the first DSI screen
+  wlr-randr 2>>"$LOG" | awk '/^[^ ]/ {out = ($1 ~ /^DSI/) ? $1 : ""} out && /^ *Transform:/ {print out, $2; exit}'
+}
+keep_rotated() {
+  local want="$1" out now end=$(( SECONDS + ${PIXELPORTAL_ROTATE_SECONDS:-120} ))
+  while (( SECONDS < end )); do
+    read -r out now < <(rotation_now)
+    if [[ -n "$out" && "$now" != "$want" ]]; then
+      if wlr-randr --output "$out" --transform "$want" >>"$LOG" 2>&1; then
+        log "$out rotated from $now to $want"
+      else
+        log "couldn't rotate $out to $want"
+      fi
+    fi
+    sleep 2
+  done
+  [[ -n "$out" ]] || log "rotation: no DSI screen found (see: wlr-randr)"
+}
+case "${PIXELPORTAL_ROTATE:-}" in
+  "") log "no rotation set (bash deploy/install.sh --rotate 90)" ;;
+  0|90|180|270)
+    if ! command -v wlr-randr >/dev/null; then
+      log "rotation: wlr-randr isn't installed: rerun deploy/install.sh"
+    else
+      WANT="$PIXELPORTAL_ROTATE"; [[ "$WANT" == 0 ]] && WANT=normal
+      keep_rotated "$WANT" 9>&- &
+    fi ;;
+  *) log "rotation: PIXELPORTAL_ROTATE=$PIXELPORTAL_ROTATE isn't 0, 90, 180 or 270" ;;
+esac
 
 # A big HDMI monitor makes a Pi 3 draw 2-4x the pixels of the Touch Display 2, so taps get laggy.
 # PIXELPORTAL_RESOLUTION=1280x720 in data/kiosk.env runs HDMI screens at that mode (the UI's design size).

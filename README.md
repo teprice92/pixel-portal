@@ -60,8 +60,18 @@ What `install.sh` sets up:
 - The [power button](#power-button) on GPIO3, and permission for the app to switch the screen's backlight off.
 
 `--rotate` sets screen rotation (0/90/180/270). If the picture is upside-down, rerun with `--rotate 270`.
+It's applied for the first two minutes after login, in case the desktop turns the screen back. If the screen still
+starts the wrong way round, check `cat data/kiosk.env` and `grep -i rotat ~/.cache/pixelportal/kiosk.log`.
 If touches land in the wrong place after rotating, set the same rotation in *Preferences → Screen
 Configuration* (Raspberry Pi OS keeps touch aligned with the screen).
+
+### Boot animation (optional)
+Shows a swirling pixel portal instead of the Raspberry Pi boot screens. Set the rotation first, then:
+```bash
+bash deploy/splash.sh
+```
+Run it again if you change the rotation; `bash deploy/splash.sh off` puts everything back. The screen is still black for
+a moment at power-on, and the desktop can show briefly before Pixel Portal opens.
 
 Handy commands:
 ```bash

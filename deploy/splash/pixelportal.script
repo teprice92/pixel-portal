@@ -1,0 +1,21 @@
+# Pixel Portal boot animation (Plymouth "script" theme). deploy/splash.sh copies two sets of frames:
+#   wide-N.png  for a screen that is already landscape
+#   tall-N.png  for the Touch Display 2, which is portrait until the desktop rotates it
+FRAMES = 24;
+Window.SetBackgroundTopColor(0, 0, 0);
+Window.SetBackgroundBottomColor(0, 0, 0);
+
+prefix = "wide-";
+if (Window.GetHeight() > Window.GetWidth()) prefix = "tall-";
+for (i = 0; i < FRAMES; i++) frame[i] = Image(prefix + i + ".png");
+
+portal = Sprite(frame[0]);
+portal.SetX(Window.GetX() + Math.Int((Window.GetWidth() - frame[0].GetWidth()) / 2));
+portal.SetY(Window.GetY() + Math.Int((Window.GetHeight() - frame[0].GetHeight()) / 2));
+
+tick = 0;
+fun refresh_callback() {          # called about 50 times a second
+  tick++;
+  if (tick % 4 == 0) portal.SetImage(frame[Math.Int(tick / 4) % FRAMES]);
+}
+Plymouth.SetRefreshFunction(refresh_callback);

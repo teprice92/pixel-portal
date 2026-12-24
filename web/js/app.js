@@ -5,6 +5,7 @@ import { configure as configureSound, themeSound } from "./sounds.js";
 import { $, $$, CLIENT_ID, api, h, toast } from "./ui.js";
 import { openEditor, openSettings, openThemes } from "./sheets.js";
 import { badgeEl, resolveStyle } from "./badges.js";
+import { enableDragScroll } from "./drag-scroll.js";
 
 export const app = {
   state: null,
@@ -12,6 +13,8 @@ export const app = {
   engine: new ThemeEngine(),
   logo: "",
 };
+
+enableDragScroll();
 
 // ---------- rendering ----------
 export function consoleOf(port) {
