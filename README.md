@@ -206,7 +206,7 @@ A printable case for the 5" Touch Display 2 + Raspberry Pi 3B, with **PIXEL PORT
 front, a wedge-shaped back with the desk foot built in, fold-out tilt feet (15°–30°) and a printed
 power button: see [hardware/case/README.md](hardware/case/README.md).
 
-There's also a slimmer version with a narrow frame, no front screws and the power cable hidden behind the
+There's also a slimmer version with a narrow frame, no case screws (it snaps together) and the power cable hidden behind the
 screen: see [hardware/case-slim/README.md](hardware/case-slim/README.md).
 
 ## Development (Windows/macOS/Linux)

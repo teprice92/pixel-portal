@@ -11,7 +11,7 @@ Z bottom→top along the screen. The glass is X 0..GLASS_W, Z 0..GLASS_H. The Pi
 USB/Ethernet end points right, its micro-USB edge points up.
 
 Shape: a thin FRAME wraps the glass; the SHELL plugs into it from behind (two tongues at the
-top, two screws up through the underside) and narrows at once into a smaller POD that holds the
+top, two bumps that click into the frame at the bottom; no screws) and narrows at once into a smaller POD that holds the
 Pi and stands on the desk. Everything prints without supports.
 """
 from __future__ import annotations
@@ -37,8 +37,11 @@ VIEW_W, VIEW_H = 110.4, 63.1
 DISPLAY_DEPTH = 15.9              # glass front to the ends of the Pi standoffs
 STANDOFF = 8.5                    # standoffs, measured from the metal back
 MODULE_Z0, MODULE_Z1 = 9.25, 82.21  # metal back plate; the glass is free above and below it
-MODULE_X0, MODULE_X1 = 5.86, 130.6  # the same, left to right (with the 2 mm tab at the left)
-PI_X0, PI_ZTOP = 47.99, 73.73
+MODULE_X0, MODULE_X1 = 12.8, 137.54  # the same, left to right (with the 2 mm tab at the right)
+# The Pi's SD-card end sits at the display's ribbon-socket end (left, seen from the front), because that's where the
+# Pi's own display socket is. Its USB sockets then end 25.9 mm in from the edge of the glass.
+PI_X0, PI_ZTOP = 30.41, 73.73
+STANDOFFS = [(x, z) for x in (33.91, 91.91) for z in (21.23, 70.23)]
 ETH_AT, USB_AT = 10.25, (29.0, 47.0)  # Pi 3B: socket centres from the micro-USB edge
 
 # ---------------------------------------------------------------- shape
@@ -58,15 +61,17 @@ HOVER = 7.0                       # gap from desk to the lowest edge of the fram
 TOE = 13.0                        # Y of the pod's front, below the frame
 HEEL = 66.0                       # Y of the heel (outside)
 PI_CLEAR = 2.0                    # space behind the USB stacks
-SHOE_ANGLES = (20, 25, 30)        # optional screw-on shoes for a steeper lean
+SHOE_ANGLES = (20, 25, 30)        # optional press-on shoes for a steeper lean
 SHOE_EXTRA = {20: 4.0, 25: 9.0, 30: 15.0}  # how far each shoe reaches out behind the heel
 SHOE_MIN = 3.0
 PAD_D = 10.4                      # recesses for 10 mm rubber bumpers
 
-SCREW_D, CSK_D = 3.4, 6.2
-INSERT_D, INSERT_DEPTH = 4.0, 7.0
-FRAME_SCREW_X = (22.0, GLASS_W - 22.0)
-FRAME_SCREW_Y = 6.8
+# Two solid bumps on the shell's lower edge click into pockets in the frame. The frame's bottom bar is what bends, over
+# its whole length, so nothing thin has to flex. Taller = holds tighter
+SNAP_X = (GLASS_W / 2 - 25.0, GLASS_W / 2 + 25.0)
+SNAP_W, SNAP_H = 14.0, 0.8
+PEG_D, PEG_HOLE, PEG_L = 4.8, 5.2, 6.0   # press-on shoes: pegs with three crush ribs
+PEG_RIB = 0.08                    # how far the ribs bite into the hole, per side
 TONGUE_X = (28.0, GLASS_W - 28.0)
 TONGUE_W, TONGUE_H = 18.0, 1.1
 HDMI_CUTOUT = False
@@ -91,9 +96,11 @@ GLASS_BACK = FRONT_T + GLASS_T
 BOARD_Y0 = FRONT_T + DISPLAY_DEPTH
 MODULE_BACK = BOARD_Y0 - STANDOFF  # face of the metal back
 BOARD_Y1 = BOARD_Y0 + 1.4
-PODX0, PODX1 = X0 + POD_IN, X1 - POD_IN
 PORT_IN = PI_X0 + 87.1 + 0.5      # inner face of the port wall, just past the USB sockets
 PORT_WALL = 1.2
+PODX0, PODX1 = X0 + POD_IN, PORT_IN + 2 * PORT_WALL   # the pod ends right at the sockets...
+WIDEX1 = X1 - POD_IN              # ...and a 45° cheek carries the shell out to the frame's edge there
+PCX = (PODX0 + PODX1) / 2
 
 
 def pi_x(x): return PI_X0 + x
@@ -101,6 +108,8 @@ def pi_z(y): return PI_ZTOP - y
 
 
 PORTS = {"eth": (pi_z(ETH_AT), 8.0, 13.5), "usb1": (pi_z(USB_AT[0]), 6.6, 16.0), "usb2": (pi_z(USB_AT[1]), 6.6, 16.0)}  # Z centre, half height, depth
+# plug slots through the cheek: bottom, top, depth at the bottom (they slope with the print bed). Fins stay between them
+SLOTS = [(pi_z(ETH_AT) - 7.6, pi_z(ETH_AT) + 7.6, BOARD_Y1 + 1.6)] + [(pi_z(a) - 7.9, pi_z(a) + 7.9, BOARD_Y1 + .1) for a in USB_AT]
 PORT_Z0, PORT_Z1 = (min(c - h for c, h, _ in PORTS.values()), max(c + h for c, h, _ in PORTS.values()))
 
 
@@ -201,8 +210,9 @@ def isect(l0, l1):
     return np.linalg.solve(np.array((l0[0], l1[0])), np.array((l0[1], l1[1])))
 
 
-def pod(inset, r):
+def pod(inset, r, x1=None):
     """Pod grown inward by `inset`: rounded edges, 45° chamfers where it meets the print bed."""
+    x1 = PODX1 if x1 is None else x1
     e, s2 = inset + r, inset + r * math.sqrt(2)
     lines = [(TOP_N, TOP_C - e), (BACK_N, BACK_C - s2), (DESK_N, DESK_C - e), (np.array((-1.0, 0)), -(TOE + inset) - r)]
     top, back, desk, toe = lines
@@ -212,7 +222,7 @@ def pod(inset, r):
     ball = Manifold.sphere(r, 32)
     out = []
     for y, z in upper:
-        for x in (PODX0 + e, PODX1 - e):
+        for x in (PODX0 + e, x1 - e):
             tip = Manifold.hull_points(np.array([(x + dx, y + BACK_N[0] * r * math.sqrt(2) + 0 * dx, z + BACK_N[1] * r * math.sqrt(2))
                                                 for dx in (-.01, .01)] + [(x, y, z), (x, y + .01, z), (x, y, z + .01)]))
             out.append(Manifold.batch_hull([ball.translate((x, y, z)), tip]))
@@ -234,6 +244,17 @@ def flare(inset=0.0):
     return hull(at_y(a, y0) + at_y(b, y0 + run))
 
 
+def body(inset, r, inset_flare=None):
+    """Pod + flare, with the 45° cheek on the port side."""
+    i = inset * 1.5                                                      # the slanted wall, measured along Y
+    y1 = SEAM + (X1 - PODX1) * 1.1 - i
+    x = PODX1 - inset
+    keep = prism_z([(X0 - 20, -60), (X1 + 60, -60), (X1 + 60, y1 - (X1 + 60 - x) * 1.1),
+                    (x - 9, y1 + 9.9), (X0 - 20, y1 + 9.9)], -120, 160)      # runs on into the pod's rounded edge: no ledge
+    wide = (flare(inset if inset_flare is None else inset_flare) + pod(inset, r, WIDEX1)) ^ keep
+    return wide + pod(inset, r)
+
+
 def shear_box(x0, x1, y0, y1, z0, z1, both=False):
     """Box whose front face (a ceiling while printing) is parallel to the bed, so it bridges."""
     k = math.tan(BACK_A)
@@ -242,6 +263,14 @@ def shear_box(x0, x1, y0, y1, z0, z1, both=False):
 
 
 # ---------------------------------------------------------------- parts
+def snap(x, grow=0.0):
+    """A bump on the shell's lower edge, or (grown a little) its pocket in the frame. Gentle ramp in, steeper one out."""
+    top, w, h = -(CLR - FIT), SNAP_W / 2 + 3 * grow, SNAP_H + grow
+    prof = [(4.6 - grow, 0), (6.4 - grow, h), (7.2 + grow, h), (7.2 + grow + h, 0)]
+    return hull([(x + k * (w - t), y, top - t) for k in (-1, 1) for y, t in prof]
+                + [(x + k * w, y, top + .5) for k in (-1, 1) for y, t in (prof[0], prof[3])])
+
+
 def make_frame():
     c = CHAMFER
     body = hull(at_y(rrect(X0 + c, X1 - c, Z0 + c, Z1 - c, OUT_R - c), 0) + at_y(rrect(X0, X1, Z0, Z1, OUT_R), c)
@@ -251,10 +280,10 @@ def make_frame():
     body -= hull(at_y(rrect(LIP - f, GLASS_W - LIP + f, LIP - f, GLASS_H - LIP + f, 3.0 + f), -.001)
                  + at_y(rrect(LIP, GLASS_W - LIP, LIP, GLASS_H - LIP, 3.0), f))
     body -= prism_y(rrect(LIP, GLASS_W - LIP, LIP, GLASS_H - LIP, 3.0), f - .01, FRONT_T + 1)
-    for x in FRAME_SCREW_X:
-        y = FRAME_SCREW_Y
-        body -= rod((x, y, Z0 - 1), (x, y, 1), SCREW_D / 2)
-        body -= rod((x, y, Z0 - .01), (x, y, Z0 + (CSK_D - SCREW_D) / 2), CSK_D / 2, SCREW_D / 2)
+    for x in SNAP_X:
+        body -= snap(x, .12)
+    # fingertip notch under the bottom edge: pull down here to open the case
+    body -= hull([(CX + k * w, y, z) for k in (-1, 1) for w, y, z in ((9, SEAM - 2.5, Z0 - .01), (9, SEAM + 1, Z0 - .01), (7.6, SEAM - 1.1, Z0 + 1.4), (7.6, SEAM + 1, Z0 + 1.4))])
     for x in TONGUE_X:                                                   # slots for the shell's tongues
         w = TONGUE_W / 2 + 0.4
         body -= box(x - w, x + w, 5.5, 8.6, GLASS_H, GLASS_H + CLR + TONGUE_H + 0.3)
@@ -340,7 +369,7 @@ def foot_pt(y, off=0.0):
     return p
 
 
-SHOE_SCREWS = [(CX - 34, 38.0), (CX + 34, 38.0)]
+SHOE_PEGS = [(PCX - 38, 38.0), (PCX + 38, 38.0)]   # either side of the logo vents
 
 
 def foot_span():
@@ -360,8 +389,8 @@ def pads(front_y, back_y_, normal, z_of, xs):
     return union(out)
 
 
-def make_shell(btn):
-    outer = (flare() + pod(0, POD_R)) - box(X0 - 9, X1 + 9, -9, SEAM, Z0 - 9, Z1 + 9)
+def make_shell(btn, snaps=True):
+    outer = body(0, POD_R) - box(X0 - 9, X1 + 9, -9, SEAM, Z0 - 9, Z1 + 9)
     # plug that enters the frame and sits just behind the free strips of glass above and below the LCD
     f = CLR - FIT
     y_glass = GLASS_BACK + GLASS_GAP
@@ -371,18 +400,20 @@ def make_shell(btn):
     m0, m1 = MODULE_Z0 - .5, MODULE_Z1 + 2.0                              # extra at the top: room to tip the shell in
     up, lo = math.radians(46), BACK_A + math.radians(46)
     far = 90.0
-    led = [(y_glass - 1, m0), (y_glass - 1, m1), (y_glass + 1, m1), (y_glass + 1 + 40 * math.tan(up), m1 + 40), (far, m1 + 40),
+    led = [(y_glass - 1, m0), (y_glass - 1, m1), (y_glass + 5.5, m1), (y_glass + 5.5 + 40 * math.tan(up), m1 + 40), (far, m1 + 40),
            (far, -60), (y_glass + 4 + (m0 + 60) * math.tan(lo), -60), (y_glass + 4, m0)]
     mask = Manifold.extrude(CrossSection([led if _area(led) > 0 else led[::-1]]), 200).transform(   # (Y,Z) polygon extruded along X
         np.array([[0, 0, 1, X0 - 20], [1, 0, 0, 0], [0, 1, 0, 0]], float))
     mouth = box(-f, GLASS_W + f, y_glass - 1, SEAM + .5, 1.5, GLASS_H - 1.0)
-    inner = flare(WALL + .4) + pod(WALL, POD_R - WALL) + mouth
+    inner = body(WALL, POD_R - WALL, WALL + .4) + mouth
     # room for the USB/Ethernet sockets right up to the thin port wall
-    inner += box(120, PORT_IN, BOARD_Y0 - 1.0, BOARD_Y1 + 17.0, PORT_Z0 - 1.4, PORT_Z1 + 1.4) ^ outer
+    inner += box(pi_x(66), PORT_IN, BOARD_Y0 - 1.0, BOARD_Y1 + 17.0, PORT_Z0 - 1.4, PORT_Z1 + 1.4) ^ outer
     # shadow line at the seam: hides small mismatches and gives room to swing the shell in
     outer -= box(X0 - 9, X1 + 9, SEAM - 1, SEAM + .4, Z0 - 9, Z1 + 9) - prism_y(
         rrect(X0 + .5, X1 - .5, Z0 + .5, Z1 - .5, OUT_R - .5), SEAM - 2, SEAM + 1)
-    inner -= box(PORT_IN, X1, FRONT_T + 9.0, BOARD_Y1 + 17, PORT_Z0 - 5, PORT_Z1 + 5.4)   # stays solid behind the port recess
+    # stays solid between the display and the plug slots; thinner where the display's mounting brackets stick out
+    inner -= box(PORT_IN, X1, MODULE_BACK + 3.6, 60, PORT_Z0 - 5, PORT_Z1 + 3)
+    inner -= box(PORT_IN, X1, MODULE_BACK + .8, 60, 26.5, 65)
     solid = outer + plug
     shell = solid - (inner ^ mask)
 
@@ -397,28 +428,28 @@ def make_shell(btn):
     if btn:
         add.append(btn.add())
         cut.append(btn.cut())
-    for x, y in SHOE_SCREWS:                                             # inserts for the optional shoes
-        p, q = foot_pt(y, 1), foot_pt(y, -9.5)
-        r = rod((x, *p), (x, *q), 4.0)
+    for x, y in SHOE_PEGS:                                               # holes for the optional shoes' pegs
+        p, q = foot_pt(y, 1), foot_pt(y, -PEG_L - 3)
+        r = rod((x, *p), (x, *q), 4.4)
         add.append(Manifold.batch_hull([r, r.translate((0, *(BACK_N * 60)))]))
-        cut.append(rod((x, *p), (x, *foot_pt(y, -INSERT_DEPTH)), INSERT_D / 2))
+        cut.append(rod((x, *p), (x, *foot_pt(y, -PEG_L - .6)), PEG_HOLE / 2))
     if add:
-        shell += (union(add) ^ (flare(.6) + pod(.6, POD_R - .6))) - box(X0 - 9, X1 + 9, -9, SEAM, Z0 - 9, Z1 + 9)
-    # port bay: one shallow recess, then a close-fitting opening per socket
+        shell += (union(add) ^ body(.6, POD_R - .6)) - box(X0 - 9, X1 + 9, -9, SEAM, Z0 - 9, Z1 + 9)
+    # ports: a slot through the cheek per socket, open to the side and the back, then a close-fitting opening
     # (the thin web's front edges print as line ends stepping out 0.5 mm a layer, so they stay square)
-    xb, yb0, yb1, zb0, zb1 = PORT_IN + PORT_WALL, BOARD_Y1 - .8, BOARD_Y1 + 17.4, PORT_Z0 - 2.4, PORT_Z1 + 2.4
-    cut.append(hull([(xb, y, z) for y in (yb0, yb1) for z in (zb0, zb1)]
-                    + [(X1 + 5, y, z) for y in (yb0 - (X1 + 5 - xb) * 1.05, yb1) for z in (zb0, zb1)]))
+    for z0, z1, y0 in SLOTS:
+        cut.append(shear_box(PORT_IN + PORT_WALL, X1 + 5, y0, BOARD_Y1 + 17.4, z0, z1))
+        cut.append(shear_box(PODX1, X1 + 5, y0, 70, z0, z1))
     for c, h, d in PORTS.values():
-        cut.append(box(PORT_IN - 1.5, X1 + 5, BOARD_Y1 - .5, BOARD_Y1 + d + .6, c - h - .6, c + h + .6))
+        cut.append(box(PORT_IN - 1.5, PODX1 + .01, BOARD_Y1 - .5, BOARD_Y1 + d + .6, c - h - .6, c + h + .6))
     # warm air out: slots in the top facet, hidden behind the screen
     for i in range(9):
-        x = 78 + i * 6
+        x = 58 + i * 6
         cut.append(shear_box(x, x + 2.6, 27.5, 34, 74, 110) ^ (pod(-1, POD_R + 1) - pod(WALL + 1, 1)))
     # cool air in: ducts through the toe, in the shadow under the screen
     duct = [tuple(foot_pt(y, -o)) for y, o in ((TOE - 3, 4.0), (42, 4.0), (42, 7.6), (TOE - 3, 7.6))]   # parallel to the foot
     for i in range(9):
-        x = CX + (i - 4) * 6.0
+        x = PCX + (i - 4) * 6.0
         cut.append(prism_x(duct, x - 1.5, x + 1.5))
     # logo vents
     lw, lh = len(LOGO[0]) * LOGO_PX, len(LOGO) * LOGO_PX
@@ -426,16 +457,14 @@ def make_shell(btn):
     for r, row in enumerate(LOGO):
         for c, ch in enumerate(row):
             if ch != ".":
-                x = CX + lw / 2 - (c + 1) * LOGO_PX + (LOGO_PX - LOGO_HOLE) / 2     # reads from behind
+                x = PCX + lw / 2 - (c + 1) * LOGO_PX + (LOGO_PX - LOGO_HOLE) / 2     # reads from behind
                 z = lc + lh / 2 - (r + 1) * LOGO_PX
                 cut.append(box(x, x + LOGO_HOLE, back_y(z) - 5.0, back_y(z) + 3, z, z + LOGO_HOLE))
     toe, heel = foot_span()
     cut.append(pads(toe[0] + PAD_D / 2 + 1, heel[0] - PAD_D / 2 - 1, DESK_N, desk_z, (PODX0 + 14, PODX1 - 14)))
-    for x in FRAME_SCREW_X:
-        ri = INSERT_D / 2                                                # flat-topped hole: prints clean on its side
-        cut.append(prism_z([(x + ri * math.cos(t), FRAME_SCREW_Y + ri * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 49)]
-                           + [(x + k * ri * .414, FRAME_SCREW_Y - ri) for k in (-1, 1)], -2, -f + INSERT_DEPTH))
     shell -= union(cut)
+    if snaps:
+        shell += union([snap(x) for x in SNAP_X])
     # tongues, chamfered so the shell can be tipped in top edge first
     for x in TONGUE_X:
         w, z = TONGUE_W / 2, GLASS_H + f
@@ -446,7 +475,7 @@ def make_shell(btn):
 
 
 def make_shoe(angle):
-    """Wedge that screws under the pod and leans it back to `angle`. Longer at the back for grip."""
+    """Wedge that presses onto the underside of the pod and leans it back to `angle`. Longer at the back for grip."""
     toe, heel = foot_span()
     extra = SHOE_EXTRA[angle]
     d = math.radians(angle)
@@ -464,12 +493,14 @@ def make_shoe(angle):
     shoe = Manifold.batch_hull(cyl)
     shoe -= prism_x([toe - DESK_D * 30, heel + DESK_D * 60, heel + DESK_D * 60 - DESK_N * 30, toe - DESK_D * 30 - DESK_N * 30],
                     X0 - 9, X1 + 9)
-    # flatten the underside: rounded edges, but a true flat to print and stand on
-    for x, y in SHOE_SCREWS:
-        p = foot_pt(y, 0)
-        shoe -= rod((x, *(p - DESK_N)), (x, *(p + DESK_N * 60)), SCREW_D / 2)
-        shoe -= rod((x, *(p + DESK_N * 1.2)), (x, *(p + DESK_N * 2.8)), SCREW_D / 2, 3.3)
-        shoe -= rod((x, *(p + DESK_N * 2.79)), (x, *(p + DESK_N * 60)), 3.3)
+    for x, y in SHOE_PEGS:
+        q, t, e = foot_pt(y, 1.5), foot_pt(y, -PEG_L + .8), foot_pt(y, -PEG_L)
+        shoe += rod((x, *q), (x, *t), PEG_D / 2) + rod((x, *t), (x, *e), PEG_D / 2, PEG_D / 2 - .8)
+        for k in range(3):
+            a = math.radians(90 + 120 * k)
+            rr = PEG_HOLE / 2 + PEG_RIB - .5
+            dx, dd = rr * math.cos(a), DESK_D * rr * math.sin(a)
+            shoe += rod((x + dx, *(q + dd)), (x + dx, *(t + dd)), .5, n=16) + rod((x + dx, *(t + dd)), (x + dx * .7, *(e + dd * .7)), .5, .2, n=16)
     zf = lambda y: (y * sn[0] - c) / -sn[1]
     fy, by = bot(top_f)[0] + PAD_D / 2 + 3, bot(back)[0] - PAD_D / 2 - .5
     shoe -= pads(fy, by, sn, zf, (PODX0 + 14, PODX1 - 14))
@@ -485,7 +516,8 @@ def dummies():
         "glass": prism_y(rrect(0, GLASS_W, 0, GLASS_H, GLASS_R), FRONT_T, GLASS_BACK),
         "lcd_module": box(MODULE_X0, MODULE_X1, GLASS_BACK, m, MODULE_Z0, MODULE_Z1)
         # the four mounting brackets on the metal back, 3 mm high
-        + union([box(x - 5, x + 5, m - .1, m + 3, z - 9, z + 9) for x in (19.85, 123.55) for z in (20.23, 71.23)]),
+        + union([box(x - a, x + a, m - .1, m + 3, z - c, z + c)
+                 for x, a, c in ((19.85, 5, 9), (123.55, 9, 5)) for z in (20.23, 71.23)]),
         "pi_board": box(pi_x(0), pi_x(85), BOARD_Y0, y1, pi_z(56), pi_z(0)),
         "pi_usb1": box(pi_x(69), pi_x(87.1), y1, y1 + ad, az - ah, az + ah),
         "pi_usb2": box(pi_x(69), pi_x(87.1), y1, y1 + bd, bz - bh, bz + bh),
@@ -502,9 +534,9 @@ def dummies():
     pc = pi_x(10.6)
     y = BOARD_Y1 + 1.5
     plugs = {
-        "plug_usb_a": box(face, X1 + 25, y1 + .5, y1 + 8.5, az - 8, az + 8),
-        "plug_usb_b": box(face, X1 + 25, y1 + 8.6, y1 + 16.6, bz - 8, bz + 8),
-        "plug_eth": box(pi_x(86.6), X1 + 25, y1 + .5, y1 + 13, ez - 7, ez + 7),
+        "plug_usb_a": box(face, X1 + 25, y1 + .5, y1 + 8.5, az - 7.5, az + 7.5),
+        "plug_usb_b": box(face, X1 + 25, y1 + 8.6, y1 + 16.6, bz - 7.5, bz + 7.5),
+        "plug_eth": box(pi_x(86.6), X1 + 25, y1 + 2, y1 + 13, ez - 7, ez + 7),
         "plug_power": box(pc - 5.5, pc + 5.5, y - 3.5, y + 3.5, 76, 102),
         "plug_power_right_angle": box(pc - 5.5, pc + 5.5, y - 3.5, y + 3.5, 76, 87) + box(pc - 5.5, pc + 5.5, y, 60, 79.5, 87),
     }
@@ -617,7 +649,7 @@ def main():
                 check(False, "", f"{n} hits {pn}: {v:.2f} mm³")
     check(hit(hw["glass"], shell) < .01, "shell doesn't squeeze the glass")
     check(hit(hw["glass"].translate((0, GLASS_GAP + .1, 0)), shell) > 1, f"glass is held front and back, with {GLASS_GAP} mm of play")
-    for n, x, z in [(f"hole {i}", x, z) for i, (x, z) in enumerate(((51.49, 21.23), (51.49, 70.23), (109.49, 21.23), (109.49, 70.23)))]:
+    for n, x, z in [(f"hole {i}", x, z) for i, (x, z) in enumerate(STANDOFFS)]:
         near = min(math.hypot(pi_x(a) - x, pi_z(b) - z) for a in (3.5, 61.5) for b in (3.5, 52.5))
         check(near < .05, f"Pi {n} is on its standoff", f"Pi {n} is {near:.2f} mm off its standoff")
     for n, m in plugs.items():
@@ -627,6 +659,7 @@ def main():
 
     # take the closed shell off: search for any path (swing, slide out, slide down) that never touches
     inner = frame + hw["lcd_module"] + union([m for n, m in hw.items() if n.startswith(("pi_", "stand"))])
+    bare = make_shell(btn, snaps=False)                                  # the bumps are meant to touch: checked on their own below
     heap, seen, ok, widest = [(0, 0, 0, 0)], {(0, 0, 0)}, False, 0
     while heap and len(seen) < 6000 and not ok:
         _, ang, y, z = heapq.heappop(heap)                               # steps of 1°, 0.2 mm, 0.2 mm
@@ -636,10 +669,24 @@ def main():
             if q in seen or not (0 <= q[0] <= 25 and -3 <= q[1] and -4 <= q[2] <= 25):
                 continue
             seen.add(q)
-            if hit(inner, shell.transform(rot_x(math.radians(q[0]), (SEAM, Z1 - 1), (q[1] * .2, -q[2] * .2)))) < .15:
+            if hit(inner, bare.transform(rot_x(math.radians(q[0]), (SEAM, Z1 - 1), (q[1] * .2, -q[2] * .2)))) < .15:
                 heapq.heappush(heap, (-3 * q[1] - 2 * q[2] - min(q[0], 12), *q))
     check(ok, f"shell tips in past the Pi, tongues first (swings {widest}° at most)", "no way to tip the shell in")
     check(hit(frame, shell.translate((0, 1.0, 0))) > 1, "tongues hold the top of the shell")
+    for x in SNAP_X:
+        b = snap(x)
+        squeeze = max(-(b.translate((0, -d, 0)) ^ box(-9, 200, SEAM - 9, SEAM, Z0, -CLR)).bounding_box()[2] - CLR for d in (0,))
+        check(hit(b, frame) < .01 and hit(b.translate((0, .5, 0)), frame) > .05, f"bump at {x:.0f}: sits in its pocket, bends the frame {squeeze:.1f} mm on the way in")
+    wall = (frame ^ box(SNAP_X[0] - .5, SNAP_X[0] + .5, 6, 7.5, Z0 - 1, -CLR)).volume() / 1.5
+    check(wall > 1.6, f"frame is still {wall:.1f} mm thick behind the bumps")
+    for a, (sh, *_) in shoes.items():
+        v = hit(sh, shell)
+        check(.2 < v < 8, f"{a}° shoe presses on: ribs bite {v:.1f} mm³", f"{a}° shoe overlaps the shell by {v:.1f} mm³")
+    neck = min((shell ^ box(70, 71, y, y + .2, 80, Z1 + 1)).volume() / .2 for y in np.arange(4, SEAM + 6, .4))
+    check(neck > WALL, f"top bar is at least {neck:.1f} mm thick where it joins the shell", f"top bar's neck is only {neck:.1f} mm thick, less than the shell's walls")
+    # the ribbon goes from the display's socket round the Pi's SD-card end to the Pi's display socket
+    ribbon = box(pi_x(-8), pi_x(-3), MODULE_BACK + .5, BOARD_Y1 + 8, pi_z(37), pi_z(19))
+    check(hit(ribbon, shell + (parts["button_carrier"] if btn else Manifold())) < .01, "room for the ribbon to bend round the Pi")
     if btn:
         cap, car, sw = parts["button_cap"], parts["button_carrier"], hw["switch"]
         p = BTN_GAP + .25
@@ -664,10 +711,8 @@ def main():
             inv = np.linalg.inv(np.vstack((beds[n], (0, 0, 0, 1))))
             c = bt.mean(1) @ inv[:3, :3].T + inv[:3, 3]
             small = (c[:, 2] > GLASS_H + .1) & (c[:, 1] < SEAM) | (c[:, 0] > PORT_IN - 2) & (abs(c[:, 1] - BOARD_Y1) < 2.5) & (c[:, 2] > 15)
-            for x in FRAME_SCREW_X:                                      # and the roofs of the 4 mm insert holes
-                small |= (np.hypot(c[:, 0] - x, c[:, 1] - FRAME_SCREW_Y) < INSERT_D / 2 + .2) & (c[:, 2] < 8)
-            for x, y in SHOE_SCREWS:
-                small |= np.hypot(c[:, 0] - x, (c[:, 1:] - foot_pt(y)) @ DESK_D) < INSERT_D / 2 + .2
+            for x, y in SHOE_PEGS:                                       # and the roofs of the peg holes
+                small |= np.hypot(c[:, 0] - x, (c[:, 1:] - foot_pt(y)) @ DESK_D) < PEG_HOLE / 2 + .2
             print(f"    (shell: {ba[small].sum():.0f} mm² of tiny ledges not counted: tongues, port edges, insert holes)")
             o, bt, ba = ba[~small].sum(), bt[~small], ba[~small]
         size = write_stl(m, n, beds[n])
