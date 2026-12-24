@@ -93,7 +93,11 @@ def test_select_tells_other_screens_who_switched(client):
         assert msg == {"type": "selected", "port": 2, "source": "touch", "client": "phone-123"}
 
 
-def test_switch_page_opens(client):
-    r = client.post("/api/switch/page").json()
-    assert r["ok"] and r["port"] == 8081
-    assert client.hub.switch_page.running
+def test_switch_reset(client):
+    r = client.post("/api/switch/reset").json()
+    assert r["ok"] and f"input {client.hub.fake_switch.active}." in r["message"]
+    client.hub.fake_switch.stuck = True
+    r = client.post("/api/switch/reset").json()
+    assert not r["ok"] and "wait 10 seconds" in r["message"]
+    client.hub.fake_switch.stuck = False
+    assert client.post("/api/switch/reset").json()["ok"]

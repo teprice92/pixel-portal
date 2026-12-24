@@ -176,11 +176,29 @@ const put = (section, body) => api(`/api/settings/${section}`, { method: "PUT", 
 function msgLine() { return h("div", { class: "msg" }); }
 function say(el, text, bad = false) { el.textContent = text; el.classList.toggle("bad", bad); }
 
+// Reconnect to the switch. If only a power cycle will help, wait here and say when it's back.
+async function resetSwitch(btn, msg) {
+  const run = msg.run = {};            // a newer press takes over from an older wait
+  btn.disabled = true;
+  say(msg, "Resetting…");
+  let r;
+  try { r = await api("/api/switch/reset", { method: "POST" }); } catch (e) { r = { ok: false, message: e.message }; }
+  btn.disabled = false;
+  say(msg, r.message, !r.ok);
+  while (!r.ok) {
+    await new Promise((done) => setTimeout(done, 3000));
+    if (!msg.isConnected || msg.run !== run) return;   // left the page, or pressed again
+    if (!app.state.switch.online) continue;
+    r = await api("/api/switch/test", { method: "POST" }).catch(() => ({ ok: false }));
+    if (r.ok && msg.run === run) say(msg, r.message);
+  }
+}
+
 const PAGES = {
   switch() {
     const sw = app.state.switch;
     const msg = msgLine();
-    const pageMsg = msgLine();
+    const resetMsg = msgLine();
     return [
       field("Switch IP address", textField(sw.host, { title: "Switch IP", mode: "num", max: 15 }, (v) => put("switch", { host: v }))),
       field("TCP port", textField(String(sw.port), { title: "TCP port", mode: "num", max: 5 }, (v) => put("switch", { port: Number(v) || 5000 }))),
@@ -191,8 +209,7 @@ const PAGES = {
           say(msg, r.message, !r.ok);
         },
       }, "🔌 Test"), msg),
-      field("Switch's own page", h("button", { class: "btn", onclick: (e) => openSwitchPage(e.currentTarget, pageMsg) }, "Open"), pageMsg,
-        h("span", { class: "hint" }, "Opens the page built into the switch, here or on your phone or computer.")),
+      field("Reset connection", h("button", { class: "btn", onclick: (e) => resetSwitch(e.currentTarget, resetMsg) }, "Reset"), resetMsg),
       field("Beep when switching", toggle(sw.buzzer, (v) => put("switch", { buzzer: v }))),
       field("Input numbers start at 0", toggle(sw.response_zero_based, (v) => put("switch", { response_zero_based: v })),
         h("span", { class: "hint" }, "Leave on unless the screen shows the wrong input. tools/tesmart_probe.py checks this.")),
@@ -358,35 +375,6 @@ function piVolume() {
   };
   api("/api/volume").then(draw).catch((e) => draw({ ok: false, message: e.message }));
   return box;
-}
-
-// ---------------------------------------------------------------- the switch's own web page
-// Shown through the Pi (server/pixelportal/switchpage.py), so it works even when the switch is on a private cable.
-async function openSwitchPage(btn, msg) {
-  btn.disabled = true;
-  say(msg, "Connecting…");
-  let r;
-  try { r = await api("/api/switch/page", { method: "POST" }); } catch (e) { r = { ok: false, message: e.message }; }
-  btn.disabled = false;
-  say(msg, r.ok ? "" : r.message, !r.ok);
-  if (!r.ok) return;
-  const onPi = ["localhost", "127.0.0.1"].includes(location.hostname);
-  const here = `http://${location.hostname}:${r.port}/`;
-  const s = sheet({
-    title: "Switch page",
-    footer: [
-      h("span", { class: "hint switch-page-hint" }, onPi
-        ? (r.url ? `To type, open ${r.url} on your phone or computer.` : "To type, connect the Pi to Wi-Fi and use a phone or computer.")
-        : "Closes by itself after 30 minutes without use."),
-      // The page can't be swiped on the Pi (its screen acts as a mouse), so scroll it with buttons.
-      h("button", { class: "btn", onclick: () => scroll(-1) }, "Up"),
-      h("button", { class: "btn", onclick: () => scroll(1) }, "Down"),
-      onPi ? null : h("a", { class: "btn primary", href: here, target: "_blank", rel: "noopener" }, "Open in new tab"),
-    ].filter(Boolean),
-  });
-  s.body.classList.add("switch-page");
-  s.body.append(h("iframe", { src: here, title: "The HDMI switch's own page" }));
-  const scroll = (dir) => s.body.scrollBy({ top: dir * s.body.clientHeight * .7, behavior: "smooth" });
 }
 
 // ---------------------------------------------------------------- phone link + QR code

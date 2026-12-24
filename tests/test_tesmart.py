@@ -58,6 +58,19 @@ def test_reconnects_after_switch_restarts():
     asyncio.run(go())
 
 
+def test_reset_opens_a_new_connection():
+    async def go():
+        fake = await FakeTesmartServer().start()
+        sw = tesmart.TesmartSwitch("127.0.0.1", fake.port)
+        await sw.switch(3)
+        old = sw._writer
+        assert await sw.reset() == 3
+        assert old.is_closing() and sw._writer is not old and sw.connected
+        await sw.close()
+        await fake.stop()
+    asyncio.run(go())
+
+
 def test_unreachable_switch_raises():
     async def go():
         sw = tesmart.TesmartSwitch("127.0.0.1", 1, timeout=0.5)

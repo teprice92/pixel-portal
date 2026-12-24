@@ -12,7 +12,7 @@ self-update must work **with no internet**.
   - `tesmart.py` switch protocol (`AA BB 03 <cmd> <val> EE`), `govee.py` LAN UDP + segment packets,
     `lights.py` light planning (whole strips + RGBIC segments), `alexa.py` SSDP/WeMo emulation,
     `system.py` git self-update / restart / reboot, `audio.py` Pi volume (wpctl/amixer), `netinfo.py` phone URL + QR (segno), `power.py` GPIO power button + backlight (boot-loop guards), `safety.py` crash counter → safe mode,
-    `switchpage.py` the switch's own web page passed through on port + 1 (on request, closes when idle) + why-won't-it-connect check,
+    `switchcheck.py` why-won't-the-switch-answer check behind the Test button,
     `mocks.py` fake switch + fake Govee
 - `web/` — vanilla HTML/CSS/ES-modules, **no build step**. `js/app.js` main grid,
   `js/sheets.js` theme picker / console editor / settings, `js/theme-engine.js`, `js/keyboard.js`

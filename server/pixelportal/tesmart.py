@@ -149,6 +149,20 @@ class TesmartSwitch:
                         raise
             return b""
 
+    async def reset(self) -> int | None:
+        """Close the connection, give the switch a moment to notice, connect again and ask for the input."""
+        async with self._lock:
+            writer = self._writer
+            self._drop()
+            if writer:
+                try:
+                    await asyncio.wait_for(writer.wait_closed(), 1)
+                except (OSError, asyncio.TimeoutError):
+                    pass
+            await asyncio.sleep(1)
+        log.info("switch connection reset")
+        return await self.query()
+
     async def switch(self, port: int) -> None:
         log.info("switch -> input %d", port)
         await self._send(switch_frame(port), expect_reply=False)

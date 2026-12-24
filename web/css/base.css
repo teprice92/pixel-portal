@@ -406,12 +406,6 @@ html[data-lite="true"] .tile.warping { animation: warp-lite .3s ease; }
 html[data-lite="true"] .tile .art * { filter: none; }
 
 /* ---------- Settings → System: open from your phone ---------- */
-/* The switch's own page: a tall frame that the Up/Down buttons scroll */
-.sheet .body.switch-page { padding: 0; background: #fff; }
-.switch-page iframe { display: block; width: 100%; height: 1800px; border: 0; }
-.switch-page-hint { flex: 1; margin: auto 0; user-select: all; }
-@media (max-width: 760px) { .switch-page-hint { display: none; } }
-a.btn { text-decoration: none; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; }
 .phone-link { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
 /* black on white whatever the theme: phone cameras need the contrast */
 .phone-link .qr { width: 168px; height: 168px; flex: none; padding: 8px; background: #fff; border-radius: 12px; }
