@@ -7,15 +7,30 @@ Window.SetBackgroundBottomColor(0, 0, 0);
 
 prefix = "wide-";
 if (Window.GetHeight() > Window.GetWidth()) prefix = "tall-";
-for (i = 0; i < FRAMES; i++) frame[i] = Image(prefix + i + ".png");
 
-portal = Sprite(frame[0]);
-portal.SetX(Window.GetX() + Math.Int((Window.GetWidth() - frame[0].GetWidth()) / 2));
-portal.SetY(Window.GetY() + Math.Int((Window.GetHeight() - frame[0].GetHeight()) / 2));
+# Size the picture to the screen. Plymouth doubles everything on small, sharp screens such as the 5" Touch
+# Display 2, and then reports the window at half size, so a fixed size would be cut off there.
+first = Image(prefix + "0.png");
+fit = Window.GetWidth() / first.GetWidth();
+if (Window.GetHeight() / first.GetHeight() < fit) fit = Window.GetHeight() / first.GetHeight();
+steps = Math.Int(fit * 8);        # whole eighths keep the 8-pixel blocks even
+if (steps < 1) steps = 1;
+width = Math.Int(first.GetWidth() * steps / 8);
+height = Math.Int(first.GetHeight() * steps / 8);
+
+fun show_frame(n) {               # frames are loaded and scaled the first time they're needed
+  if (!frame[n]) frame[n] = Image(prefix + n + ".png").Scale(width, height);
+  portal.SetImage(frame[n]);
+}
+
+portal = Sprite();
+portal.SetX(Window.GetX() + Math.Int((Window.GetWidth() - width) / 2));
+portal.SetY(Window.GetY() + Math.Int((Window.GetHeight() - height) / 2));
+show_frame(0);
 
 tick = 0;
 fun refresh_callback() {          # called about 50 times a second
   tick++;
-  if (tick % 4 == 0) portal.SetImage(frame[Math.Int(tick / 4) % FRAMES]);
+  if (tick % 4 == 0) show_frame(Math.Int(tick / 4) % FRAMES);
 }
 Plymouth.SetRefreshFunction(refresh_callback);
