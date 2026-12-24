@@ -170,6 +170,9 @@ vcgencmd get_throttled                                # anything but 0x0 = power
   To always run without the GPU, add `PIXELPORTAL_KIOSK_GPU=0` to `data/kiosk.env`.
 - **Slow or laggy taps:** *Settings → Display → Effects*. **Auto** (the default) uses **Lite** on a
   Raspberry Pi: no blur, moving backgrounds or particles, which is what a Pi 3 can't keep up with.
+  Still slow? `vcgencmd get_throttled` should print `throttled=0x0`; anything else means the Pi has slowed itself down
+  because of a weak power supply or heat. `grep GPU ~/.cache/pixelportal/kiosk.log` shows if it had to give up on
+  graphics acceleration.
 - **On a big HDMI monitor** a Pi 3 has 2-4x more pixels to draw than on the Touch Display 2.
   Add `PIXELPORTAL_RESOLUTION=1280x720` to `data/kiosk.env` (the UI's design size) and reboot.
 - **Button icons** (🌈 🎨 ⚙ ...) come from small fonts bundled with the app (`web/fonts/PPIcons-*`),

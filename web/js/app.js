@@ -32,8 +32,17 @@ export function portColor(port) {
   return port.color || app.consoles.get(port.console)?.color || "var(--accent)";
 }
 
+let gridKey = "";
 function renderGrid() {
   const s = app.state;
+  // State arrives on every change (often twice per tap). Rebuilding the tiles repaints the whole grid,
+  // so only do it when something they show has changed; usually it's just which one is active.
+  const key = JSON.stringify([s.ports, s.ui.columns, app.engine.current?.id, badgeStyle(), app.consoles.size]);
+  if (key === gridKey) {
+    $$("#grid .tile").forEach((t) => t.classList.toggle("active", Number(t.dataset.port) === s.active));
+    return;
+  }
+  gridKey = key;
   const grid = $("#grid");
   const visible = s.ports.map((p, i) => ({ ...p, index: i + 1 })).filter((p) => !p.hidden);
   grid.style.setProperty("--cols", visible.length <= 6 ? Math.min(3, visible.length) || 1 : s.ui.columns || 4);

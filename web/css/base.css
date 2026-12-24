@@ -398,7 +398,12 @@ html[data-lite="true"] * { backdrop-filter: none !important; }
 html[data-lite="true"] *, html[data-lite="true"] *::before, html[data-lite="true"] *::after {
   animation-iteration-count: 1 !important;   /* one-shot animations (taps, sheets) still play */
 }
+html[data-lite="true"] #particles { display: none; }
 html[data-lite="true"] .tile { transition: transform .12s ease; }
+html[data-lite="true"] .tile.active { animation: none; }          /* steady glow instead of a pulsing one */
+html[data-lite="true"] .tile.warping { animation: warp-lite .3s ease; }
+@keyframes warp-lite { 40% { transform: scale(.94); } }
+html[data-lite="true"] .tile .art * { filter: none; }
 
 /* ---------- Settings → System: open from your phone ---------- */
 .phone-link { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
