@@ -1,4 +1,4 @@
-"""Draw the boot animation (deploy/splash/*.png): a swirling pixel portal. Needs Pillow; run on the dev box.
+"""Draw the boot animation (deploy/splash/*.png), a swirling pixel portal, and the matching desktop wallpaper. Needs Pillow; run on the dev box.
 
 Frames come in four rotations because the boot screen (Plymouth) draws on the bare panel, before the desktop
 rotates it. 90 matches `wlr-randr --transform 90`: the picture turned a quarter turn counter-clockwise.
@@ -20,7 +20,7 @@ rnd = random.Random(8)
 SPARKS = [(rnd.random() * math.tau, rnd.random(), rnd.choice((CYAN, MAGENTA, WHITE))) for _ in range(26)]
 
 
-def frame(n: int) -> Image.Image:
+def frame(n: int, lights: bool = True) -> Image.Image:
     t = n / FRAMES
     art = Image.new("RGB", (W // PX, H // PX))
     px = art.load()
@@ -45,7 +45,7 @@ def frame(n: int) -> Image.Image:
     d.fontmode = "1"
     d.text((W / 2 + 4, 392 + 4), "PIXEL PORTAL", MAGENTA, font, "mm")
     d.text((W / 2, 392), "PIXEL PORTAL", CYAN, font, "mm")
-    for i in range(8):                  # loading lights, one running through
+    for i in range(8 if lights else 0):  # loading lights, one running through
         lit = (n * 8 // FRAMES - i) % 8
         c = (CYAN, PURPLE, DEEP)[lit] if lit < 3 else (24, 18, 48)
         d.rectangle((W / 2 - 124 + i * 32, 440, W / 2 - 124 + i * 32 + 23, 455), c)
@@ -60,4 +60,9 @@ if __name__ == "__main__":
         img = frame(n)
         for rot in (0, 90, 180, 270):
             img.rotate(rot, expand=True).quantize(48).save(OUT / f"r{rot}-{n}.png", optimize=True)
+    # Wallpaper: same picture, same place and size as the animation has on the 5" screen (1280x720)
+    art = frame(0, lights=False).resize((960, 720), Image.NEAREST)
+    wall = Image.new("RGB", (1280, 720))
+    wall.paste(art, (160, 0))
+    wall.quantize(48).save(OUT.parent / "wallpaper.png", optimize=True)
     print(f"{FRAMES} frames × 4 rotations, {sum(f.stat().st_size for f in OUT.glob('*.png')) // 1024} KB")

@@ -57,6 +57,8 @@ What `install.sh` sets up:
 - **Kiosk browser**: Chromium full-screen on the touch display at login (`deploy/kiosk.sh`, restarts if closed).
 - Desktop auto-login, screen blanking off.
 - Permission for the app's **Reboot** and **Shut down** buttons (`/etc/sudoers.d/pixelportal`, only those two commands).
+- The Pixel Portal wallpaper, for the moment the desktop shows before the app opens. A picture you chose yourself is kept.
+  On its own: `bash deploy/wallpaper.sh` (or `bash deploy/wallpaper.sh off`).
 - The [power button](#power-button) on GPIO3, and permission for the app to switch the screen's backlight off.
 
 `--rotate` sets screen rotation (0/90/180/270). If the picture is upside-down, rerun with `--rotate 270`.

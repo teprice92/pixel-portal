@@ -13,6 +13,7 @@
 #   5. autostarts the full-screen kiosk browser on the touch screen at login
 #   6. turns on desktop auto-login and turns off screen blanking
 #   7. sets up the power button on GPIO3 (pin 5) and lets the app switch the screen off
+#   8. sets the Pixel Portal wallpaper (seen briefly before the kiosk opens), unless you picked your own
 set -euo pipefail
 
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -118,6 +119,11 @@ if command -v raspi-config >/dev/null; then
   sudo raspi-config nonint do_boot_behaviour B4 || true   # desktop, auto-login
   sudo raspi-config nonint do_blanking 1 || true          # disable blanking
 fi
+
+say "Desktop wallpaper"
+# as the desktop user, so the settings files stay theirs; never worth stopping the install for
+if [[ "$(id -un)" == "$APP_USER" ]]; then bash "$APP_DIR/deploy/wallpaper.sh" || true
+else sudo -u "$APP_USER" -H bash "$APP_DIR/deploy/wallpaper.sh" || true; fi
 
 if [[ $DIRECT_SWITCH -eq 1 ]]; then
   say "Ethernet for a switch cabled straight to the Pi (192.168.1.20/24 on eth0)"
