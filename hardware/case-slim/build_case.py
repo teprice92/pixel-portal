@@ -70,6 +70,9 @@ PAD_D = 10.4                      # recesses for 10 mm rubber bumpers
 # its whole length, so nothing thin has to flex. Taller = holds tighter
 SNAP_X = (GLASS_W / 2 - 25.0, GLASS_W / 2 + 25.0)
 SNAP_W, SNAP_H = 14.0, 0.8
+SNAP_PAD = 0.2                    # frame to glass line at the bumps: raised, so the shell can't lift off its bumps
+SNAP_PULL = 0.15                  # how far the pockets pull the shell in
+RIB_H, RIB_Y = 4.0, 3.0           # rib under the frame's bottom bar: without it the bar bows and the bumps let go
 PEG_D, PEG_HOLE, PEG_L = 4.8, 5.2, 6.0   # press-on shoes: pegs with three crush ribs
 PEG_RIB = 0.08                    # how far the ribs bite into the hole, per side
 TONGUE_X = (28.0, GLASS_W - 28.0)
@@ -263,10 +266,10 @@ def shear_box(x0, x1, y0, y1, z0, z1, both=False):
 
 
 # ---------------------------------------------------------------- parts
-def snap(x, grow=0.0):
-    """A bump on the shell's lower edge, or (grown a little) its pocket in the frame. Gentle ramp in, steeper one out."""
-    top, w, h = -(CLR - FIT), SNAP_W / 2 + 3 * grow, SNAP_H + grow
-    prof = [(4.6 - grow, 0), (6.4 - grow, h), (7.2 + grow, h), (7.2 + grow + h, 0)]
+def snap(x):
+    """A bump on the shell's lower edge. Gentle ramp in, steeper one out."""
+    top, w, h = -(CLR - FIT), SNAP_W / 2, SNAP_H
+    prof = [(4.6, 0), (6.4, h), (7.2, h), (7.2 + h, 0)]
     return hull([(x + k * (w - t), y, top - t) for k in (-1, 1) for y, t in prof]
                 + [(x + k * w, y, top + .5) for k in (-1, 1) for y, t in (prof[0], prof[3])])
 
@@ -280,10 +283,17 @@ def make_frame():
     body -= hull(at_y(rrect(LIP - f, GLASS_W - LIP + f, LIP - f, GLASS_H - LIP + f, 3.0 + f), -.001)
                  + at_y(rrect(LIP, GLASS_W - LIP, LIP, GLASS_H - LIP, 3.0), f))
     body -= prism_y(rrect(LIP, GLASS_W - LIP, LIP, GLASS_H - LIP, 3.0), f - .01, FRONT_T + 1)
+    # stiffening rib under the bottom bar, behind the front edge; ends run out at 45°
+    body += hull([(x, y, z) for k, z in ((0, Z0 + .5), (0, Z0), (RIB_H, Z0 - RIB_H)) for x in (OUT_R + k, GLASS_W - OUT_R - k)
+                  for y in (RIB_Y + k * 1.1, SEAM - .2 * k / RIB_H)])
+    top = -(CLR - FIT)
     for x in SNAP_X:
-        body -= snap(x, .12)
-    # fingertip notch under the bottom edge: pull down here to open the case
-    body -= hull([(CX + k * w, y, z) for k in (-1, 1) for w, y, z in ((9, SEAM - 2.5, Z0 - .01), (9, SEAM + 1, Z0 - .01), (7.6, SEAM - 1.1, Z0 + 1.4), (7.6, SEAM + 1, Z0 + 1.4))])
+        w = SNAP_W / 2 + .4
+        body += prism_x([(2.7, Z0 + 1), (2.7, -CLR), (3.0, -SNAP_PAD), (SEAM - .6, -SNAP_PAD), (SEAM, -SNAP_PAD - .6), (SEAM, Z0 + 1)], x - w - 3, x + w + 3)
+        y = 7.2 + SNAP_H - SNAP_PULL                                     # this corner rests on the bump's 45° back
+        body -= prism_x([(4.0, 0), (6.0, top - SNAP_H - .2), (y - .4, top - SNAP_H - .2), (y, -SNAP_PAD), (y, 0)], x - w, x + w)
+    # fingertip notch behind the rib: pull down here to open the case
+    body -= box(CX - 9, CX + 9, SEAM - 2.2, SEAM + 1, Z0 - 1.2, Z0 + .8)
     for x in TONGUE_X:                                                   # slots for the shell's tongues
         w = TONGUE_W / 2 + 0.4
         body -= box(x - w, x + w, 5.5, 8.6, GLASS_H, GLASS_H + CLR + TONGUE_H + 0.3)
@@ -601,6 +611,32 @@ def write_stl(m, name, matrix):
     return (b[3] - b[0], b[4] - b[1], b[5] - b[2])
 
 
+def bar_stiffness(frame, e=2000.0, n=145):
+    """N per mm, per bump, to bend the frame's bottom bar away (both bumps at once): with corners that turn freely, and rigid
+    ones. The truth is in between. Beam model, PETG."""
+    xs = np.linspace(0, GLASS_W, n)
+    h, k = xs[1], np.zeros((2 * n, 2 * n))
+    for i in range(n - 1):
+        x = min(max((xs[i] + xs[i + 1]) / 2, OUT_R), GLASS_W - OUT_R)
+        a = sz = szz = 0.0
+        cut = (frame ^ box(x - 1, x + 1, -1, 20, Z0 - 9, 8)).transform(np.array([[0, 1, 0, 0], [0, 0, 1, 0], [1, 0, 0, -x]], float))
+        for p in cut.slice(0).to_polygons():
+            p = np.array(p); q = np.roll(p, -1, 0); c = p[:, 0] * q[:, 1] - q[:, 0] * p[:, 1]
+            a += c.sum() / 2; sz += ((p[:, 1] + q[:, 1]) * c).sum() / 6
+            szz += ((p[:, 1] ** 2 + p[:, 1] * q[:, 1] + q[:, 1] ** 2) * c).sum() / 12
+        k[2 * i:2 * i + 4, 2 * i:2 * i + 4] += e * (szz - sz ** 2 / a) / h ** 3 * np.array(
+            [[12, 6 * h, -12, 6 * h], [6 * h, 4 * h * h, -6 * h, 2 * h * h], [-12, -6 * h, 12, -6 * h], [6 * h, 2 * h * h, -6 * h, 4 * h * h]])
+    at = [2 * int(round(x / h)) for x in SNAP_X]
+    out = []
+    for held in ((0, 2 * n - 2), (0, 1, 2 * n - 2, 2 * n - 1)):
+        free = [d for d in range(2 * n) if d not in held]
+        f, u = np.zeros(2 * n), np.zeros(2 * n)
+        f[at] = 1
+        u[free] = np.linalg.solve(k[np.ix_(free, free)], f[free])
+        out.append(1 / u[at[0]])
+    return out
+
+
 def centroid(m):
     t = tris(m)
     v = np.einsum("ij,ij->i", t[:, 0], np.cross(t[:, 1], t[:, 2])) / 6
@@ -637,7 +673,9 @@ def main():
     for n, m in everything.items():
         pieces = [p for p in m.decompose() if p.volume() > .01]
         check(len(pieces) == 1, f"{n}: one closed solid", f"{n}: {len(pieces)} separate pieces")
-    check(hit(frame, shell) < .01, "frame and shell don't overlap", f"frame/shell overlap {hit(frame, shell):.2f} mm³")
+    pull = union([box(x - 9, x + 9, 7, SEAM, -1.2, 0) for x in SNAP_X])      # the pockets press on the bumps on purpose
+    check(hit(frame - pull, shell) < .01 and hit(frame, shell) < 1.5, f"frame and shell only touch at the bumps ({hit(frame, shell):.2f} mm³ of pull)",
+          f"frame/shell overlap {hit(frame - pull, shell):.2f} mm³, bumps {hit(frame, shell):.2f} mm³")
     for n, m in hw.items():
         for pn, p in parts.items():
             if n == "glass" and pn == "shell":
@@ -658,7 +696,8 @@ def main():
     check(plugs["plug_power_right_angle"].bounding_box()[5] < Z1, "right-angle power plug stays below the top of the screen")
 
     # take the closed shell off: search for any path (swing, slide out, slide down) that never touches
-    inner = frame + hw["lcd_module"] + union([m for n, m in hw.items() if n.startswith(("pi_", "stand"))])
+    flex = union([box(x - 12, x + 12, 2, SEAM + 1, -CLR, 0) for x in SNAP_X])   # the raised pads give way with the bar
+    inner = (frame - flex) + hw["lcd_module"] + union([m for n, m in hw.items() if n.startswith(("pi_", "stand"))])
     bare = make_shell(btn, snaps=False)                                  # the bumps are meant to touch: checked on their own below
     heap, seen, ok, widest = [(0, 0, 0, 0)], {(0, 0, 0)}, False, 0
     while heap and len(seen) < 6000 and not ok:
@@ -673,10 +712,11 @@ def main():
                 heapq.heappush(heap, (-3 * q[1] - 2 * q[2] - min(q[0], 12), *q))
     check(ok, f"shell tips in past the Pi, tongues first (swings {widest}° at most)", "no way to tip the shell in")
     check(hit(frame, shell.translate((0, 1.0, 0))) > 1, "tongues hold the top of the shell")
-    for x in SNAP_X:
-        b = snap(x)
-        squeeze = max(-(b.translate((0, -d, 0)) ^ box(-9, 200, SEAM - 9, SEAM, Z0, -CLR)).bounding_box()[2] - CLR for d in (0,))
-        check(hit(b, frame) < .01 and hit(b.translate((0, .5, 0)), frame) > .05, f"bump at {x:.0f}: sits in its pocket, bends the frame {squeeze:.1f} mm on the way in")
+    grip = SNAP_H + CLR - FIT - SNAP_PAD
+    check(all(hit(snap(x).translate((0, .5, 0)), frame) > 1 for x in SNAP_X), f"bumps catch by {grip:.2f} mm")
+    stiff = bar_stiffness(frame)
+    check(grip * stiff[0] * 2 > 5, f"bottom bar takes {grip * stiff[0]:.0f} to {grip * stiff[1]:.0f} N per bump to let go",
+          f"bottom bar bends too easily: {grip * stiff[0]:.1f} N per bump lets go")
     wall = (frame ^ box(SNAP_X[0] - .5, SNAP_X[0] + .5, 6, 7.5, Z0 - 1, -CLR)).volume() / 1.5
     check(wall > 1.6, f"frame is still {wall:.1f} mm thick behind the bumps")
     for a, (sh, *_) in shoes.items():

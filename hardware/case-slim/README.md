@@ -33,6 +33,9 @@ no name on the front (it's small, on the top edge), and there's no HDMI opening 
 > `frame.stl` **and** `shell.stl` (they now snap together, so old and new don't mix), and a new shoe if you use one. The
 > button cap and the current button carrier haven't changed.
 >
+> **If the bottom pops open, reprint only `frame.stl`.** The first snap-together frame (24 December 2026) had no rib under
+> its bottom bar, so the bar bowed and the bumps let go. The new one has the rib and fits the same shell.
+>
 > **Measure before printing the shell.** Seen from the front, with the Pi's USB sockets pointing right and its micro-USB
 > socket at the top, these are the distances from the edges of the glass:
 >
@@ -44,7 +47,7 @@ no name on the front (it's small, on the top edge), and there's no HDMI opening 
 >
 > If the USB sockets end about 8 mm from the edge, the Pi is the other way round and this shell won't fit.
 
-The corrected shell hasn't been test-printed; the script checks the fit on the computer only.
+The shell has been printed and fits a Pi 3B. The frame with the rib has only been checked on the computer.
 
 ## Parts (`stl/`, already oriented for printing)
 
@@ -89,13 +92,13 @@ but its cable shows above the screen.
 6. Squeeze the bottom edge of the frame and the shell together until **both bumps click**. The glass has 0.2 mm of play; if it rattles, put thin
    foam tape on the shell's front ledges. Don't pack it tight: the glass is only 0.7 mm thick.
 
-**To open it:** lay it face down on something soft. Put a fingertip in the notch under the middle of the
-frame's bottom edge, pull that edge down, and swing the bottom of the shell out. Then unhook the top.
+**To open it:** lay it face down on something soft. Put a fingertip in the notch behind the rib, in the middle of the
+frame's bottom edge, pull the rib down, and swing the bottom of the shell out. Then unhook the top.
 
 **Shoes** press on: line up the two pegs with the holes in the foot and push. Pull straight off to swap.
 
-**Too tight or too loose?** File the bumps down a little if it's too tight. If it opens too easily, raise `SNAP_H` from 0.8 to 1.0 and
-print the frame and shell again. For the shoes, change `PEG_RIB`.
+**Too tight or too loose?** File the bumps down a little if it's too tight. If it opens too easily, raise `RIB_H` or `SNAP_PULL` and
+print the frame again. For the shoes, change `PEG_RIB`.
 
 The case itself needs no tools, but bolting the Pi to the display still takes a small screwdriver, and the optional
 power button needs soldering.
@@ -104,10 +107,10 @@ power button needs soldering.
 
 | Angle | Weight | Push on the middle of the screen that tips it back |
 |---|---|---|
-| 15° | ≈264 g | ≈2.0 N |
-| 20° shoe | ≈282 g | ≈2.2 N |
-| 25° shoe | ≈288 g | ≈2.4 N |
-| 30° shoe | ≈294 g | ≈2.9 N |
+| 15° | ≈266 g | ≈2.0 N |
+| 20° shoe | ≈284 g | ≈2.2 N |
+| 25° shoe | ≈290 g | ≈2.5 N |
+| 30° shoe | ≈296 g | ≈2.9 N |
 
 These are estimates. Near the top of the screen it takes only a little over half as much. If it feels light, drop
 a few steel washers into the bottom of the pod before closing it.
@@ -128,5 +131,5 @@ pip install bpy                             # only for the pictures
 python hardware/case-slim/render.py
 ```
 Useful settings at the top of the script: `SEAM` (edge thickness), `LIP`, `HOVER` (gap under the screen),
-`HEEL` (longer is steadier), `SNAP_H` (how firmly it snaps), `SHOE_ANGLES`, `TEXT_PX` (0 for no name), `BUTTON`, `HDMI_CUTOUT`.
+`HEEL` (longer is steadier), `RIB_H` (how firmly it snaps), `SHOE_ANGLES`, `TEXT_PX` (0 for no name), `BUTTON`, `HDMI_CUTOUT`.
 The script exits with an error if parts collide, a plug is blocked, the shell can't be fitted, or something needs supports.
