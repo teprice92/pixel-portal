@@ -36,10 +36,43 @@ log "kiosk.sh started (pid $$)"
 rotation_now() {  # prints "<output> <transform>" for the first DSI screen
   wlr-randr 2>>"$LOG" | awk '/^[^ ]/ {out = ($1 ~ /^DSI/) ? $1 : ""} out && /^ *Transform:/ {print out, $2; exit}'
 }
+# Save the rotation in the desktop's own settings (kanshi, what Screen Configuration writes), so that from the
+# next start the desktop comes up the right way round instead of being turned once it's already showing.
+remember_rotation() {  # <output> <transform>
+  local out="$1" want="$2" f="${XDG_CONFIG_HOME:-$HOME/.config}/kanshi/config" new
+  mkdir -p "$(dirname "$f")"; [[ -f "$f" ]] || : > "$f"
+  new=$(awk -v out="$out" -v want="$want" '
+    function turn(line) {
+      if (line ~ /transform +[^ }]+/) sub(/transform +[^ }]+/, "transform " want, line)
+      else if (line ~ /}[ \t]*$/ && line ~ /output.*{/) sub(/}[ \t]*$/, "transform " want " }", line)
+      else sub(/[ \t]*$/, " transform " want, line)
+      return line
+    }
+    block { if ($1 == "transform") next; if ($1 == "}") block = 0; print; next }
+    $1 == "output" && ($2 == out || $2 == "\"" out "\"") {
+      found = 1
+      if ($0 ~ /{[ \t]*$/) { print; print "\t\ttransform " want; block = 1; next }
+      print turn($0); next
+    }
+    { print }
+    END { exit found ? 0 : 3 }' "$f")
+  if (( $? == 3 )); then   # this screen has no saved settings yet: add them, naming the other screens in use too
+    new+=$'\n'"profile {"$'\n'
+    local o
+    for o in $(wlr-randr 2>/dev/null | awk '/^[^ ]/ {o = $1} /^ *Enabled: yes/ {print o}'); do
+      if [[ "$o" == "$out" ]]; then new+=$'\t'"output $o enable transform $want"$'\n'; else new+=$'\t'"output $o enable"$'\n'; fi
+    done
+    new+="}"
+  fi
+  [[ "$new" == "$(cat "$f")" ]] && return
+  [[ -s "$f" && ! -f "$f.before-pixelportal" ]] && cp "$f" "$f.before-pixelportal"
+  printf '%s\n' "$new" > "$f.new" && mv -f "$f.new" "$f" && log "saved rotation $want for $out in $f"
+}
 keep_rotated() {
-  local want="$1" out now end=$(( SECONDS + ${PIXELPORTAL_ROTATE_SECONDS:-120} ))
+  local want="$1" out now saved=0 end=$(( SECONDS + ${PIXELPORTAL_ROTATE_SECONDS:-120} ))
   while (( SECONDS < end )); do
     read -r out now < <(rotation_now)
+    if [[ -n "$out" && $saved -eq 0 ]]; then remember_rotation "$out" "$want"; saved=1; fi
     if [[ -n "$out" && "$now" != "$want" ]]; then
       if wlr-randr --output "$out" --transform "$want" >>"$LOG" 2>&1; then
         log "$out rotated from $now to $want"

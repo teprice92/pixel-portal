@@ -62,7 +62,8 @@ What `install.sh` sets up:
 - The [power button](#power-button) on GPIO3, and permission for the app to switch the screen's backlight off.
 
 `--rotate` sets screen rotation (0/90/180/270). If the picture is upside-down, rerun with `--rotate 270`.
-It's applied for the first two minutes after login, in case the desktop turns the screen back. If the screen still
+It's also saved in the desktop's own settings (`~/.config/kanshi/config`) the first time Pixel Portal starts, so from
+the next boot the desktop comes up the right way round. It's applied for the first two minutes after login, in case the desktop turns the screen back. If the screen still
 starts the wrong way round, check `cat data/kiosk.env` and `grep -i rotat ~/.cache/pixelportal/kiosk.log`.
 If touches land in the wrong place after rotating, set the same rotation in *Preferences → Screen
 Configuration* (Raspberry Pi OS keeps touch aligned with the screen).
