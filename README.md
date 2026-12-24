@@ -61,7 +61,9 @@ What `install.sh` sets up:
   On its own: `bash deploy/wallpaper.sh` (or `bash deploy/wallpaper.sh off`).
 - The [power button](#power-button) on GPIO3, and permission for the app to switch the screen's backlight off.
 
-`--rotate` sets screen rotation (0/90/180/270). If the picture is upside-down, rerun with `--rotate 270`.
+`--rotate` sets screen rotation (0/90/180/270). If the picture is upside down, run
+`bash deploy/rotate.sh flip` and reboot: it turns the app, the desktop and the boot animation by 180° together. To set an
+exact rotation instead, use `bash deploy/rotate.sh 270` (or 0, 90, 180).
 It's also saved in the desktop's own settings (`~/.config/kanshi/config`) the first time Pixel Portal starts, so from
 the next boot the desktop comes up the right way round. It's applied for the first two minutes after login, in case the desktop turns the screen back. If the screen still
 starts the wrong way round, check `cat data/kiosk.env` and `grep -i rotat ~/.cache/pixelportal/kiosk.log`.
@@ -73,7 +75,7 @@ Shows a swirling pixel portal instead of the Raspberry Pi boot screens. Set the 
 ```bash
 bash deploy/splash.sh
 ```
-Run it again if you change the rotation; `bash deploy/splash.sh off` puts everything back. The screen is still black for
+`deploy/rotate.sh` updates it when you change the rotation; `bash deploy/splash.sh off` puts everything back. The screen is still black for
 a moment at power-on, and the desktop can show briefly before Pixel Portal opens.
 
 Handy commands:
