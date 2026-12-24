@@ -15,6 +15,8 @@ import logging
 import socket
 import struct
 
+from .alexa import local_ip
+
 log = logging.getLogger("pixelportal.govee")
 
 MCAST_GROUP = "239.255.255.250"
@@ -111,6 +113,9 @@ class GoveeLan:
 
     async def discover(self, timeout: float = 2.5) -> list[dict]:
         loop = asyncio.get_running_loop()
+        # Search on the home network, never on a cable that only goes to the HDMI switch
+        ip = local_ip()
+        home = socket.inet_aton("0.0.0.0" if ip.startswith("127.") else ip)
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
@@ -120,7 +125,7 @@ class GoveeLan:
             log.warning("govee discovery: can't listen on UDP %d: %s", LISTEN_PORT, exc)
             return []
         try:
-            mreq = struct.pack("4sl", socket.inet_aton(MCAST_GROUP), socket.INADDR_ANY)
+            mreq = struct.pack("4s4s", socket.inet_aton(MCAST_GROUP), home)
             sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, mreq)
         except OSError:
             pass
@@ -130,6 +135,7 @@ class GoveeLan:
             sender = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
             try:
                 sender.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 2)
+                sender.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, home)
                 for _ in range(3):
                     try:
                         sender.sendto(scan, (MCAST_GROUP, SCAN_PORT))

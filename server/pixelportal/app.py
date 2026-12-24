@@ -648,7 +648,8 @@ async def put_volume(body: dict = Body(...)):
 @app.get("/api/network")
 async def network():
     """Addresses + QR code for opening the hub from a phone."""
-    return await asyncio.to_thread(netinfo.info, int(os.environ.get("PIXELPORTAL_PORT", "8080")))
+    return await asyncio.to_thread(netinfo.info, int(os.environ.get("PIXELPORTAL_PORT", "8080")),
+                                   str(hub.cfg.data["switch"]["host"] or ""))
 
 
 @app.post("/api/system/reboot")

@@ -26,10 +26,13 @@ SSDP_ADDR = "239.255.255.250"
 SSDP_PORT = 1900
 
 
-def local_ip() -> str:
+def local_ip(toward: str = "10.255.255.255") -> str:
+    """The Pi's own address on the home network, i.e. on whatever connection leads out (Wi-Fi when the
+    HDMI switch is cabled to the Ethernet port, see deploy/switch-lan.sh). ``toward``: the address the Pi
+    uses to reach that IP instead."""
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
-        s.connect(("10.255.255.255", 1))  # no packet is sent
+        s.connect((toward, 1))  # no packet is sent
         return s.getsockname()[0]
     except OSError:
         return "127.0.0.1"

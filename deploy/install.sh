@@ -126,15 +126,8 @@ if [[ "$(id -un)" == "$APP_USER" ]]; then bash "$APP_DIR/deploy/wallpaper.sh" ||
 else sudo -u "$APP_USER" -H bash "$APP_DIR/deploy/wallpaper.sh" || true; fi
 
 if [[ $DIRECT_SWITCH -eq 1 ]]; then
-  say "Ethernet for a switch cabled straight to the Pi (192.168.1.20/24 on eth0)"
-  if command -v nmcli >/dev/null; then
-    sudo nmcli con delete pixelportal-switch >/dev/null 2>&1 || true
-    sudo nmcli con add type ethernet ifname eth0 con-name pixelportal-switch \
-      ipv4.method manual ipv4.addresses 192.168.1.20/24 ipv4.never-default yes ipv6.method ignore
-    sudo nmcli con up pixelportal-switch || true
-  else
-    echo "NetworkManager not found — set a static address on eth0 manually (see README)."
-  fi
+  say "Ethernet for a switch cabled straight to the Pi"
+  bash "$APP_DIR/deploy/switch-lan.sh" || true
 fi
 
 say "Power button (GPIO3 / pin 5 to ground) + screen on/off"

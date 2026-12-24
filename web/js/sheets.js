@@ -193,7 +193,7 @@ const PAGES = {
       field("Beep when switching", toggle(sw.buzzer, (v) => put("switch", { buzzer: v }))),
       field("Input numbers start at 0", toggle(sw.response_zero_based, (v) => put("switch", { response_zero_based: v })),
         h("span", { class: "hint" }, "Leave on unless the screen shows the wrong input. tools/tesmart_probe.py checks this.")),
-      h("p", { class: "hint" }, "TESmart default: 192.168.1.10 port 5000. The Pi and switch must be on the same network (see README → Network)."),
+      h("p", { class: "hint" }, "TESmart default: 192.168.1.10 port 5000. Switch cabled straight to the Pi? Run deploy/switch-lan.sh once on the Pi (see README → Network)."),
     ];
   },
 

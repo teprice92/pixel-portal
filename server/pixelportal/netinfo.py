@@ -14,10 +14,18 @@ import sys
 from .alexa import local_ip
 
 
-def addresses() -> list[str]:
-    """IPv4 addresses a phone on the same network could use, best guess first."""
+def addresses(switch_host: str = "") -> list[str]:
+    """IPv4 addresses a phone on the same network could use, best guess first.
+
+    Leaves out the Pi's end of a cable straight to the HDMI switch: no phone can reach that one."""
     found: list[str] = []
     primary = local_ip()
+    private = None
+    try:
+        ipaddress.ip_address(switch_host)   # only a plain address: a name would need a (slow) lookup
+        private = local_ip(switch_host)
+    except ValueError:
+        pass
     if not primary.startswith("127."):
         found.append(primary)
     if sys.platform.startswith("linux"):   # every interface (Wi-Fi and Ethernet, even with no router)
@@ -30,7 +38,8 @@ def addresses() -> list[str]:
                 ip = ipaddress.ip_address(word)
             except ValueError:
                 continue
-            if ip.version == 4 and not ip.is_loopback and not ip.is_link_local and word not in found:
+            if ip.version == 4 and not ip.is_loopback and not ip.is_link_local \
+                    and word not in found and word != private:
                 found.append(word)
     return found
 
@@ -47,8 +56,8 @@ def qr_svg(text: str) -> str | None:
         return None
 
 
-def info(port: int) -> dict:
-    ips = addresses()
+def info(port: int, switch_host: str = "") -> dict:
+    ips = addresses(switch_host)
     suffix = "" if port == 80 else f":{port}"
     urls = [f"http://{ip}{suffix}/" for ip in ips]
     host = socket.gethostname()
