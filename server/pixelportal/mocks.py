@@ -16,7 +16,8 @@ log = logging.getLogger("pixelportal.mock")
 
 
 class FakeTesmartServer:
-    """Speaks the TESmart hex protocol over TCP."""
+    """Speaks the TESmart hex protocol over TCP, the way real switches do: the last byte of a reply isn't the
+    documented EE, replies come in two pieces, and choosing an input is answered too."""
 
     def __init__(self, host: str = "127.0.0.1", port: int = 0, zero_based: bool = True):
         self.host, self.port, self.zero_based = host, port, zero_based
@@ -41,7 +42,7 @@ class FakeTesmartServer:
 
     def status_frame(self) -> bytes:
         value = self.active - 1 if self.zero_based else self.active
-        return HEADER + bytes([REPLY_STATUS, value]) + FOOTER
+        return HEADER + bytes([REPLY_STATUS, value, 0x16 + value])
 
     async def _handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         buf = b""
@@ -68,8 +69,12 @@ class FakeTesmartServer:
                     log.info("fake TESmart got %s", f.hex(" "))
                     if cmd == CMD_SWITCH and 1 <= val <= 8:
                         self.active = val
-                    elif cmd == CMD_QUERY and not self.stuck:
-                        writer.write(self.status_frame())
+                    if cmd in (CMD_SWITCH, CMD_QUERY) and not self.stuck:
+                        reply = self.status_frame()
+                        writer.write(reply[:4])
+                        await writer.drain()
+                        await asyncio.sleep(0.02)
+                        writer.write(reply[4:])
                         await writer.drain()
         except (ConnectionError, OSError):
             pass

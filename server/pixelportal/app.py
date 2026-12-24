@@ -504,7 +504,7 @@ async def switch_test():
         return {"ok": False, "message": await switchcheck.diagnose(hub.switch.host, hub.switch.port)}
     await hub.broadcast()
     return {"ok": True, "message": f"Connected — the switch is on input {current}." if current
-            else "Connected, but the switch didn't report its input."}
+            else "Connected, but the switch's answer wasn't understood: " + hub.switch.odd_reply.hex(" ")}
 
 
 @app.post("/api/switch/reset")

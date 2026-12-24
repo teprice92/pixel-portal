@@ -6,10 +6,14 @@ Frame format (6 bytes): ``AA BB 03 <cmd> <value> EE``
 Action                     Frame                        Notes
 =========================  ===========================  =========================
 Switch to input N (1-8)    AA BB 03 01 0N EE
-Query active input         AA BB 03 10 00 EE            reply AA BB 03 11 XX EE
+Query active input         AA BB 03 10 00 EE            reply AA BB 03 11 XX ??
 Buzzer off / on            AA BB 03 02 00|01 EE
 Front LED timeout          AA BB 03 03 00|0A|1E EE      never / 10 s / 30 s
 =========================  ===========================  =========================
+
+TESmart's sheet says replies end in EE, but real switches end them with 0x16 + XX
+(seen on an HSW-1601), so the last byte is ignored. Choosing an input is answered
+with the same reply; the buzzer and LED settings aren't answered.
 
 The reply's XX is 0-based on most units (config ``response_zero_based``);
 run ``tools/tesmart_probe.py`` once against your switch to confirm.
@@ -66,7 +70,7 @@ def parse_status(data: bytes, zero_based: bool = True) -> int | None:
     i = data.find(HEADER)
     while i != -1 and i + 6 <= len(data):
         chunk = data[i:i + 6]
-        if chunk[5:6] == FOOTER and chunk[3] == REPLY_STATUS:
+        if chunk[3] == REPLY_STATUS and chunk[4] <= 16:     # chunk[5] varies: see the top of this file
             result = chunk[4] + 1 if zero_based else chunk[4]
         i = data.find(HEADER, i + 1)
     return result
@@ -85,6 +89,7 @@ class TesmartSwitch:
         self._lock = asyncio.Lock()
         self.connected = False
         self.last_error: str | None = None
+        self.odd_reply = b""      # the last reply we couldn't read, for the Test button and the log
 
     def configure(self, host: str, port: int, zero_based: bool) -> None:
         if (host, port) != (self.host, self.port):
@@ -134,12 +139,20 @@ class TesmartSwitch:
                     loop = asyncio.get_running_loop()
                     deadline = loop.time() + self.timeout
                     while loop.time() < deadline:
-                        chunk = await asyncio.wait_for(self._reader.read(64), deadline - loop.time())
+                        try:
+                            chunk = await asyncio.wait_for(self._reader.read(64), deadline - loop.time())
+                        except asyncio.TimeoutError:
+                            if buf:
+                                break         # it answered, just not in a way we understand
+                            raise
                         if not chunk:
                             raise ConnectionError("closed by switch")
                         buf += chunk
                         if parse_status(buf, self.zero_based) is not None:
                             return buf
+                    if buf != self.odd_reply:
+                        log.warning("the switch's reply wasn't understood: %s", buf.hex(" "))
+                    self.odd_reply = buf
                     return buf
                 except (OSError, ConnectionError, asyncio.TimeoutError, ValueError, TypeError) as exc:
                     # ValueError/TypeError: a blank or mistyped host in Settings
