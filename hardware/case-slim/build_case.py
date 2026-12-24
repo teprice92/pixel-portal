@@ -27,13 +27,19 @@ from manifold3d import CrossSection, Manifold
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-# ---------------------------------------------------------------- hardware (same figures as ../case)
+# ---------------------------------------------------------------- hardware
+# Display: "5″ display" drawing in Raspberry Pi's Touch Display 2 product brief (August 2025).
+# Pi 3B: NopSCADlib's RPI3 (github.com/nophead/NopSCADlib, vitamins/pcbs.scad). A Pi 4 has its sockets
+# in different places: USB at 9 and 27, Ethernet at 45.75. Don't mix them up.
 GLASS_W, GLASS_H, GLASS_R = 143.4, 91.46, 5.0
-GLASS_T = 2.0                     # MEASURE: cover glass thickness at the edge
+GLASS_T = 0.7                     # cover glass ("lens") thickness
 VIEW_W, VIEW_H = 110.4, 63.1
-DISPLAY_DEPTH = 15.9              # MEASURE: glass front to the ends of the Pi standoffs
-MODULE_Z0, MODULE_Z1 = 9.25, 82.21  # MEASURE: metal back plate; the glass is free above and below it
+DISPLAY_DEPTH = 15.9              # glass front to the ends of the Pi standoffs
+STANDOFF = 8.5                    # standoffs, measured from the metal back
+MODULE_Z0, MODULE_Z1 = 9.25, 82.21  # metal back plate; the glass is free above and below it
+MODULE_X0, MODULE_X1 = 5.86, 130.6  # the same, left to right (with the 2 mm tab at the left)
 PI_X0, PI_ZTOP = 47.99, 73.73
+ETH_AT, USB_AT = 10.25, (29.0, 47.0)  # Pi 3B: socket centres from the micro-USB edge
 
 # ---------------------------------------------------------------- shape
 CLR = 0.4                         # clearance round the glass
@@ -43,7 +49,7 @@ SKIRT = 2.8                       # frame side wall
 SEAM = 10.8                       # depth of the frame = visible edge thickness
 CHAMFER = 1.2                     # front edge
 FIT = 0.2                         # shell plug to frame
-CLAMP = 0.15                      # glass squeeze
+GLASS_GAP = 0.2                   # play behind the glass: it's thin, so the case must not squeeze it
 WALL = 2.4
 POD_IN = 8.6                      # how far the pod sits in from the frame at the sides
 POD_R = 4.0                       # pod edge radius (runs into a 45° chamfer at the bed)
@@ -83,6 +89,7 @@ X0, X1, Z0, Z1 = -B, GLASS_W + B, -B, GLASS_H + B
 OUT_R = GLASS_R + B
 GLASS_BACK = FRONT_T + GLASS_T
 BOARD_Y0 = FRONT_T + DISPLAY_DEPTH
+MODULE_BACK = BOARD_Y0 - STANDOFF  # face of the metal back
 BOARD_Y1 = BOARD_Y0 + 1.4
 PODX0, PODX1 = X0 + POD_IN, X1 - POD_IN
 PORT_IN = PI_X0 + 87.1 + 0.5      # inner face of the port wall, just past the USB sockets
@@ -93,7 +100,8 @@ def pi_x(x): return PI_X0 + x
 def pi_z(y): return PI_ZTOP - y
 
 
-PORTS = ((pi_z(9), 6.6, 16.0), (pi_z(27), 6.6, 16.0), (pi_z(45.75), 8.0, 13.5))   # Z centre, half height, depth
+PORTS = {"eth": (pi_z(ETH_AT), 8.0, 13.5), "usb1": (pi_z(USB_AT[0]), 6.6, 16.0), "usb2": (pi_z(USB_AT[1]), 6.6, 16.0)}  # Z centre, half height, depth
+PORT_Z0, PORT_Z1 = (min(c - h for c, h, _ in PORTS.values()), max(c + h for c, h, _ in PORTS.values()))
 
 
 LOGO = """.....OOOOO.....
@@ -163,9 +171,9 @@ def desk_z(y): return (y * DESK_N[0] - DESK_C) / -DESK_N[1]
 
 
 def _solve_back():
-    """Back line through the heel, clearing the USB stack by PI_CLEAR + WALL."""
+    """Back line through the heel, clearing a socket of USB height anywhere up to PORT_Z1."""
     hy, hz = HEEL, desk_z(HEEL)
-    uy, uz = BOARD_Y1 + 16.0, pi_z(9) + 6.6
+    uy, uz = BOARD_Y1 + 16.0, 71.33
     lo, hi = 0.0, math.radians(40)
     for _ in range(60):
         a = (lo + hi) / 2
@@ -283,7 +291,7 @@ class Button:
         self.h = self.R + 0.3 + self.W
         self.xb = self.xw + self.t + self.S + self.RAIL
         # the grip tab reaches to 0.8 mm behind the display, which then keeps the carrier in
-        self.tab = (self.c[0] - (FRONT_T + 8.5 + 0.8) - 4 * abs(self.v[0])) / abs(self.u[0])
+        self.tab = (self.c[0] - (MODULE_BACK + 0.8) - 4 * abs(self.v[0])) / abs(self.u[0])
 
     def yz(self, a, b): return tuple(self.c + a * self.u + b * self.v)
     def rect(self, u0, u1, v0, v1): return [self.yz(a, b) for a, b in ((u0, v0), (u1, v0), (u1, v1), (u0, v1))]
@@ -297,7 +305,7 @@ class Button:
         return union([prism_x(self.disc(BTN_D / 2) + [self.yz(BTN_D / 2, k * BTN_D * .207) for k in (-1, 1)],   # flat top: prints clean
                               PODX0 - 5, self.xw + .01),
                       prism_x(self.rect(-(h + s), 60, -(h + s), h + s), self.xw, self.xw + self.t + s)
-                      ^ box(-99, 99, FRONT_T + 8.5, 99, -99, 99),
+                      ^ box(-99, 99, MODULE_BACK, 99, -99, 99),
                       prism_x(self.rect(-3.6, 60, -4.4, 4.4), self.xw + self.t, self.xb + 1)])
 
     def cap(self):
@@ -354,27 +362,27 @@ def pads(front_y, back_y_, normal, z_of, xs):
 
 def make_shell(btn):
     outer = (flare() + pod(0, POD_R)) - box(X0 - 9, X1 + 9, -9, SEAM, Z0 - 9, Z1 + 9)
-    # plug that enters the frame and presses on the free strips of glass above and below the LCD
+    # plug that enters the frame and sits just behind the free strips of glass above and below the LCD
     f = CLR - FIT
-    y_glass = GLASS_BACK - CLAMP
+    y_glass = GLASS_BACK + GLASS_GAP
     plug = prism_y(rrect(-f, GLASS_W + f, -f, GLASS_H + f, GLASS_R + f), y_glass, SEAM + 1)
 
     # cavity: display-sized mouth, then hollow. Its two front ledges slope so they need no support
     m0, m1 = MODULE_Z0 - .5, MODULE_Z1 + 2.0                              # extra at the top: room to tip the shell in
     up, lo = math.radians(46), BACK_A + math.radians(46)
     far = 90.0
-    led = [(y_glass - 1, m0), (y_glass - 1, m1), (y_glass, m1), (y_glass + 40 * math.tan(up), m1 + 40), (far, m1 + 40),
+    led = [(y_glass - 1, m0), (y_glass - 1, m1), (y_glass + 1, m1), (y_glass + 1 + 40 * math.tan(up), m1 + 40), (far, m1 + 40),
            (far, -60), (y_glass + 4 + (m0 + 60) * math.tan(lo), -60), (y_glass + 4, m0)]
     mask = Manifold.extrude(CrossSection([led if _area(led) > 0 else led[::-1]]), 200).transform(   # (Y,Z) polygon extruded along X
         np.array([[0, 0, 1, X0 - 20], [1, 0, 0, 0], [0, 1, 0, 0]], float))
     mouth = box(-f, GLASS_W + f, y_glass - 1, SEAM + .5, 1.5, GLASS_H - 1.0)
     inner = flare(WALL + .4) + pod(WALL, POD_R - WALL) + mouth
     # room for the USB/Ethernet sockets right up to the thin port wall
-    inner += box(120, PORT_IN, BOARD_Y0 - 1.0, BOARD_Y1 + 17.0, pi_z(45.75) - 9, pi_z(9) + 8) ^ outer
+    inner += box(120, PORT_IN, BOARD_Y0 - 1.0, BOARD_Y1 + 17.0, PORT_Z0 - 1.4, PORT_Z1 + 1.4) ^ outer
     # shadow line at the seam: hides small mismatches and gives room to swing the shell in
     outer -= box(X0 - 9, X1 + 9, SEAM - 1, SEAM + .4, Z0 - 9, Z1 + 9) - prism_y(
         rrect(X0 + .5, X1 - .5, Z0 + .5, Z1 - .5, OUT_R - .5), SEAM - 2, SEAM + 1)
-    inner -= box(PORT_IN, X1, FRONT_T + 8.5 + .5, BOARD_Y1 + 17, pi_z(45.75) - 13, pi_z(9) + 12)   # stays solid behind the port recess
+    inner -= box(PORT_IN, X1, FRONT_T + 9.0, BOARD_Y1 + 17, PORT_Z0 - 5, PORT_Z1 + 5.4)   # stays solid behind the port recess
     solid = outer + plug
     shell = solid - (inner ^ mask)
 
@@ -398,10 +406,10 @@ def make_shell(btn):
         shell += (union(add) ^ (flare(.6) + pod(.6, POD_R - .6))) - box(X0 - 9, X1 + 9, -9, SEAM, Z0 - 9, Z1 + 9)
     # port bay: one shallow recess, then a close-fitting opening per socket
     # (the thin web's front edges print as line ends stepping out 0.5 mm a layer, so they stay square)
-    xb, yb0, yb1, zb0, zb1 = PORT_IN + PORT_WALL, BOARD_Y1 - .8, BOARD_Y1 + 17.4, pi_z(45.75) - 10, pi_z(9) + 9.2
+    xb, yb0, yb1, zb0, zb1 = PORT_IN + PORT_WALL, BOARD_Y1 - .8, BOARD_Y1 + 17.4, PORT_Z0 - 2.4, PORT_Z1 + 2.4
     cut.append(hull([(xb, y, z) for y in (yb0, yb1) for z in (zb0, zb1)]
                     + [(X1 + 5, y, z) for y in (yb0 - (X1 + 5 - xb) * 1.05, yb1) for z in (zb0, zb1)]))
-    for c, h, d in PORTS:
+    for c, h, d in PORTS.values():
         cut.append(box(PORT_IN - 1.5, X1 + 5, BOARD_Y1 - .5, BOARD_Y1 + d + .6, c - h - .6, c + h + .6))
     # warm air out: slots in the top facet, hidden behind the screen
     for i in range(9):
@@ -471,14 +479,17 @@ def make_shoe(angle):
 
 # ---------------------------------------------------------------- dummy hardware
 def dummies():
-    y1, m = BOARD_Y1, FRONT_T + 8.5
+    y1, m = BOARD_Y1, MODULE_BACK
+    (ez, eh, ed), (az, ah, ad), (bz, bh, bd) = PORTS["eth"], PORTS["usb1"], PORTS["usb2"]
     d = {
         "glass": prism_y(rrect(0, GLASS_W, 0, GLASS_H, GLASS_R), FRONT_T, GLASS_BACK),
-        "lcd_module": box(2, GLASS_W - 9, GLASS_BACK, m, MODULE_Z0, MODULE_Z1),
+        "lcd_module": box(MODULE_X0, MODULE_X1, GLASS_BACK, m, MODULE_Z0, MODULE_Z1)
+        # the four mounting brackets on the metal back, 3 mm high
+        + union([box(x - 5, x + 5, m - .1, m + 3, z - 9, z + 9) for x in (19.85, 123.55) for z in (20.23, 71.23)]),
         "pi_board": box(pi_x(0), pi_x(85), BOARD_Y0, y1, pi_z(56), pi_z(0)),
-        "pi_usb1": box(pi_x(69), pi_x(87.1), y1, y1 + 16, pi_z(9) - 6.6, pi_z(9) + 6.6),
-        "pi_usb2": box(pi_x(69), pi_x(87.1), y1, y1 + 16, pi_z(27) - 6.6, pi_z(27) + 6.6),
-        "pi_eth": box(pi_x(66), pi_x(86.6), y1, y1 + 13.5, pi_z(45.75) - 8, pi_z(45.75) + 8),
+        "pi_usb1": box(pi_x(69), pi_x(87.1), y1, y1 + ad, az - ah, az + ah),
+        "pi_usb2": box(pi_x(69), pi_x(87.1), y1, y1 + bd, bz - bh, bz + bh),
+        "pi_eth": box(pi_x(66), pi_x(87.1), y1, y1 + ed, ez - eh, ez + eh),
         "pi_power": box(pi_x(10.6) - 4, pi_x(10.6) + 4, y1, y1 + 3, pi_z(0) - 5, pi_z(0) + 1.2),
         "pi_hdmi": box(pi_x(32) - 7.5, pi_x(32) + 7.5, y1, y1 + 6.5, pi_z(0) - 11, pi_z(0) + 1.2),
         # header with jumper housings plugged on (14 mm) and room for the wires to bend
@@ -491,9 +502,9 @@ def dummies():
     pc = pi_x(10.6)
     y = BOARD_Y1 + 1.5
     plugs = {
-        "plug_usb_a": box(face, X1 + 25, y1 + .5, y1 + 8.5, pi_z(9) - 8, pi_z(9) + 8),
-        "plug_usb_b": box(face, X1 + 25, y1 + 8.6, y1 + 16.6, pi_z(27) - 8, pi_z(27) + 8),
-        "plug_eth": box(pi_x(86.6), X1 + 25, y1 + .5, y1 + 13, pi_z(45.75) - 7, pi_z(45.75) + 7),
+        "plug_usb_a": box(face, X1 + 25, y1 + .5, y1 + 8.5, az - 8, az + 8),
+        "plug_usb_b": box(face, X1 + 25, y1 + 8.6, y1 + 16.6, bz - 8, bz + 8),
+        "plug_eth": box(pi_x(86.6), X1 + 25, y1 + .5, y1 + 13, ez - 7, ez + 7),
         "plug_power": box(pc - 5.5, pc + 5.5, y - 3.5, y + 3.5, 76, 102),
         "plug_power_right_angle": box(pc - 5.5, pc + 5.5, y - 3.5, y + 3.5, 76, 87) + box(pc - 5.5, pc + 5.5, y, 60, 79.5, 87),
     }
@@ -598,13 +609,17 @@ def main():
     for n, m in hw.items():
         for pn, p in parts.items():
             if n == "glass" and pn == "shell":
-                continue                                                 # squeezed by CLAMP on purpose
+                continue                                                 # checked below
             v = hit(m, p.translate((.05, 0, 0)) if pn in ("button_cap", "button_carrier") and n == "switch" else p)
             if n == "switch" and pn == "button_carrier":
                 v = hit(m.translate((-.05, 0, 0)), p)
             if v > .01:
                 check(False, "", f"{n} hits {pn}: {v:.2f} mm³")
-    check(hit(hw["glass"], shell) > 1, "shell presses the glass into the frame")
+    check(hit(hw["glass"], shell) < .01, "shell doesn't squeeze the glass")
+    check(hit(hw["glass"].translate((0, GLASS_GAP + .1, 0)), shell) > 1, f"glass is held front and back, with {GLASS_GAP} mm of play")
+    for n, x, z in [(f"hole {i}", x, z) for i, (x, z) in enumerate(((51.49, 21.23), (51.49, 70.23), (109.49, 21.23), (109.49, 70.23)))]:
+        near = min(math.hypot(pi_x(a) - x, pi_z(b) - z) for a in (3.5, 61.5) for b in (3.5, 52.5))
+        check(near < .05, f"Pi {n} is on its standoff", f"Pi {n} is {near:.2f} mm off its standoff")
     for n, m in plugs.items():
         v = hit(m, shell) + hit(m, frame)
         check(v < .01, f"{n} fits", f"{n} blocked: {v:.1f} mm³")

@@ -1,5 +1,9 @@
 # Pixel Portal case — 5" Touch Display 2 + Raspberry Pi 3 Model B
 
+> **Known problems, not fixed here yet:** the USB/Ethernet windows are in the Pi 4's positions rather than the Pi 3B's, the
+> glass is taken as 2 mm thick when it's 0.7 mm, and the switch carrier can't slide in past the button cap. See the
+> [slim case](../case-slim/README.md) for corrected figures.
+
 ![On the desk](renders/desk.png)
 
 A 3D-printable enclosure in landscape orientation. The back shell is a **wedge with the desk foot built in**,
