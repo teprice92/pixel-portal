@@ -194,6 +194,8 @@ function connect() {
       themeSound(app.engine.current, "select");
       toast(`${msg.source === "alexa" ? "Alexa: " : ""}${app.engine.current.copy.switchVerb} ${port.name}`);
       wakeScreen();
+    } else if (msg.type === "tv") {
+      toast(msg.bad ? "The TV didn't follow. See Settings → TV." : msg.message, msg.bad);
     } else if (msg.type === "button") {
       showHold(msg);
     } else if (msg.type === "reload") {

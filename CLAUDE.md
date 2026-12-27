@@ -13,7 +13,8 @@ self-update must work **with no internet**.
     `lights.py` light planning (whole strips + RGBIC segments), `alexa.py` SSDP/WeMo emulation,
     `system.py` git self-update / restart / reboot, `audio.py` Pi volume (wpctl/amixer), `netinfo.py` phone URL + QR (segno), `power.py` GPIO power button + backlight (boot-loop guards), `safety.py` crash counter → safe mode,
     `switchcheck.py` why-won't-the-switch-answer check behind the Test button,
-    `mocks.py` fake switch + fake Govee
+    `tv.py` LG webOS TV: find, pair, Wake-on-LAN + change input after a console pick (`BRANDS` for more makes),
+    `mocks.py` fake switch + fake Govee + fake LG TV
 - `web/` — vanilla HTML/CSS/ES-modules, **no build step**. `js/app.js` main grid,
   `js/sheets.js` theme picker / console editor / settings, `js/theme-engine.js`, `js/keyboard.js`
   (on-screen keyboard: the kiosk has no keyboard, so every text field must use `textField()`),

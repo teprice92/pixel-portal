@@ -123,13 +123,25 @@ To double-check how your unit numbers inputs:
 > not every model. Tap a segment in the editor: if only that segment blinks, your strip supports it.
 > If not, use one strip per cube.
 
-## 5. Alexa
+## 5. TV (LG webOS)
+Pick a console and Pixel Portal turns the TV on if it's off, then changes it to the right input. It works over your home
+network, with no internet and no LG account.
+1. Turn the TV on. In its settings, switch on **Turn on via Wi-Fi** (called **Mobile TV On** on some models; where it is depends on the model).
+2. Pixel Portal: *Settings → TV → Find TVs → Connect*, then choose **Yes** (or **Accept**) on the TV with its remote.
+3. Choose the TV input the HDMI switch is plugged into, then press **Test**.
+
+It reacts to consoles picked in the app, on a phone or with Alexa. Buttons on the switch itself, and inputs the switch changes on
+its own, don't touch the TV, so it never turns on by surprise. If the TV turns off fine but won't turn on: check step 1, try the TV's
+**Quick Start+** setting the other way, or connect the TV by network cable. If the TV gets a new address, connect it again (or
+reserve its address in your router).
+
+## 6. Alexa
 *Settings → Alexa* must be on. Say **"Alexa, discover devices."** Each console appears as a smart plug
 named after its tile, plus **Game Lights** and **Attract Mode**. Then:
 "Alexa, turn on GameCube" · "Alexa, turn off game lights" · "Alexa, turn on attract mode".
 Renamed a console? Discover again. Tip: Alexa Routines give you custom phrases ("Alexa, it's Mario time" → turn on N64).
 
-## 6. Updating, restarting, resetting
+## 7. Updating, restarting, resetting
 *Settings → System*:
 - **Check for updates / Update now** pulls the newest version from GitHub, installs it and restarts (about a minute).
 - **Restart app**, **Reload screen**, **Reboot Pi**, **Shut down**.
@@ -233,5 +245,6 @@ PIXELPORTAL_MOCK=1 PYTHONPATH=server PIXELPORTAL_DATA=data/dev .venv/Scripts/pyt
 Project notes for Claude Code are in [CLAUDE.md](CLAUDE.md).
 
 ## Credits
+LG TV pairing details follow [aiowebostv](https://github.com/home-assistant-libs/aiowebostv) (Apache-2.0).
 Fonts: SIL Open Font License (see `web/fonts/OFL-NOTICE.txt`). Console badges are original pixel art;
 console names are trademarks of their owners and are used only to label your own hardware.

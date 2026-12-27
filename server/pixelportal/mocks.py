@@ -122,3 +122,123 @@ class MockGovee:
 
     async def close(self) -> None:
         pass
+
+
+class FakeLgTv:
+    """An LG webOS TV on localhost: pairing question, power states, inputs, and waking up."""
+    INPUTS = [{"id": f"HDMI_{n}", "label": f"HDMI {n}", "appId": f"com.webos.app.hdmi{n}"} for n in (1, 2, 3)]
+
+    def __init__(self) -> None:
+        self.port = 0
+        self.state = "Active"           # getPowerState's answer; None = off and not listening at all
+        self.showing = "com.webos.app.home"
+        self.answer = "yes"             # what someone picks on the TV: yes | no
+        self.key = "fake-key"
+        self.newer = False              # newer firmware refuses the signed registration
+        self.refusals = 0               # registrations to refuse, like a TV that's still starting
+        self.home_after_start = 0       # input changes it ignores after starting (it opens its home screen)
+        self.wakes = 0
+        self.prompts = 0
+        self.asked: list[str] = []
+        self._server = None
+
+    async def start(self, tls=None) -> "FakeLgTv":
+        from websockets import serve
+        self._server = await serve(self._handle, "127.0.0.1", self.port, ssl=tls)
+        self.port = next(iter(self._server.sockets)).getsockname()[1]
+        return self
+
+    async def stop(self) -> None:
+        if self._server:
+            self._server.close()
+            await self._server.wait_closed()
+            self._server = None
+
+    def attach(self, control) -> None:
+        """Point a TvControl at this TV instead of the network."""
+        LgWebOs = control._brand()
+        fake = self
+
+        class Local(LgWebOs):
+            wss_port = 1                # nothing there: falls back to the plain port, like an older TV
+
+            def __init__(self, *a, **k):
+                super().__init__(*a, **k)
+                self.ws_port = fake.port
+
+            @staticmethod
+            async def discover(timeout: float = 0) -> list[dict]:
+                return [{"host": "127.0.0.1", "brand": "webos", "name": "Fake LG TV"}] if fake.state else []
+
+        control._brand = lambda name=None: Local
+
+        async def discover():
+            return await Local.discover()
+        control.discover = discover
+
+        async def wake(host, macs):
+            await fake.wake()
+        control.wake = wake
+
+    async def turn_off(self) -> None:
+        self.state = None
+        await self.stop()
+
+    async def wake(self) -> None:
+        self.wakes += 1
+        if self.state is None:
+            self.state, self.showing = "Active", "com.webos.app.home"
+            await self.start()
+        elif self.state != "Active":
+            self.state = "Active"
+
+    async def _handle(self, ws) -> None:
+        import json
+        try:
+            async for raw in ws:
+                m = json.loads(raw)
+
+                async def reply(kind: str, payload: dict | None = None, **extra) -> None:
+                    await ws.send(json.dumps({"type": kind, "id": m.get("id"), "payload": payload or {}, **extra}))
+
+                if m["type"] == "register":
+                    p = m["payload"]
+                    if self.refusals or (self.newer and "signatures" in p["manifest"]):
+                        self.refusals = max(0, self.refusals - 1)
+                        await reply("error", error="403 cancelled")
+                        continue
+                    if p.get("client-key") != self.key:
+                        self.prompts += 1
+                        await reply("response", {"pairingType": "PROMPT", "returnValue": True})
+                        await asyncio.sleep(0.2)
+                        if self.answer != "yes":
+                            await reply("error", error="403 User denied access")
+                            continue
+                    await reply("registered", {"client-key": self.key})
+                    continue
+                uri = m["uri"].removeprefix("ssap://")
+                self.asked.append(uri)
+                out: dict = {"returnValue": True}
+                if uri.endswith("getPowerState"):
+                    out["state"] = self.state
+                elif uri.endswith("turnOnScreen"):
+                    self.state = "Active"
+                elif uri.endswith("getForegroundAppInfo"):
+                    out["appId"] = self.showing
+                elif uri == "tv/getExternalInputList":
+                    out["devices"] = self.INPUTS
+                elif uri == "system/getSystemInfo":
+                    out["modelName"] = "FAKE55"
+                elif uri.endswith("connectionmanager/getinfo"):
+                    out |= {"wiredInfo": {"macAddress": "AA:BB:CC:00:11:22"}, "wifiInfo": {"macAddress": "aabbcc001123"}}
+                elif uri == "tv/switchInput":
+                    if self.home_after_start:
+                        self.home_after_start -= 1
+                    else:
+                        self.showing = next(i["appId"] for i in self.INPUTS if i["id"] == m["payload"]["inputId"])
+                else:
+                    await reply("error", error="404 no such service or method")
+                    continue
+                await reply("response", out)
+        except Exception as exc:  # noqa: BLE001 - the app hung up
+            log.debug("fake tv: %r", exc)

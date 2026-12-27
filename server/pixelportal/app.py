@@ -23,9 +23,10 @@ from .config import CONSOLES_DIR, NUM_PORTS, THEMES_DIR, UPLOADS_DIR, WEB_DIR, C
 from .govee import GoveeLan
 from .govee import MAX_SEGMENTS
 from .lights import MODES, LightEngine, parse_target
-from .mocks import FakeTesmartServer, MockGovee
+from .mocks import FakeLgTv, FakeTesmartServer, MockGovee
 from .power import Backlight, Button
 from .tesmart import TesmartSwitch
+from .tv import TvControl, TvError
 
 log = logging.getLogger("pixelportal")
 MOCK = os.environ.get("PIXELPORTAL_MOCK") == "1"
@@ -71,7 +72,9 @@ class Hub:
         self.govee = MockGovee() if MOCK else GoveeLan()
         self.lights = LightEngine(self.govee, lambda: self.cfg.data, self.port_color)
         self.alexa = AlexaHub()
+        self.tv = TvControl(lambda: self.cfg.data["tv"], lambda v: self.cfg.update_section("tv", v), self.tv_said)
         self.fake_switch: FakeTesmartServer | None = None
+        self.fake_tv: FakeLgTv | None = None
         self.active: int | None = None
         self.clients: set[WebSocket] = set()
         self.last_activity = time.monotonic()
@@ -109,6 +112,7 @@ class Hub:
             "attract": self.lights.attract_running,
             "alexa": {"enabled": d["alexa"]["enabled"], "running": self.alexa.running, "ip": self.alexa.ip,
                       "error": self.alexa.last_error, "names": [v.name for v in self.alexa.devices.values()]},
+            "tv": self.tv.state(),
             "ui": d["ui"],
             "system": d["system"],
             "power": {**d["power"], "screen_on": self.screen_on, "button_found": bool(self.button.device),
@@ -181,6 +185,11 @@ class Hub:
         await self.broadcast()
         await self.broadcast({"type": "selected", "port": index, "source": source, "client": client})
         asyncio.create_task(self.lights.apply(index))
+        self.tv.console_picked()
+
+    async def tv_said(self, text: str, bad: bool) -> None:
+        await self.broadcast()
+        await self.broadcast({"type": "tv", "message": text, "bad": bad})
 
     async def sync_alexa(self) -> None:
         a = self.cfg.data["alexa"]
@@ -297,6 +306,8 @@ class Hub:
         if MOCK:
             self.fake_switch = await FakeTesmartServer().start()
             self.switch.configure("127.0.0.1", self.fake_switch.port, True)
+            self.fake_tv = await FakeLgTv().start()
+            self.fake_tv.attach(self.tv)
             if not self.cfg.data["lights"]["devices"]:
                 # Demo setup: one segmented RGBIC strip wrapping every cube,
                 # 3 segments per cube (the budget option), plus spare strips.
@@ -325,9 +336,12 @@ class Hub:
         if not self.screen_on:
             with contextlib.suppress(Exception):
                 self.backlight.set(True)   # never leave the screen dark across a restart
-        steps = [self.button.stop(), self.lights.stop_attract(), self.alexa.stop(), self.switch.close(), self.govee.close()]
+        steps = [self.button.stop(), self.lights.stop_attract(), self.alexa.stop(), self.switch.close(), self.govee.close(),
+                 self.tv.stop()]
         if self.fake_switch:
             steps.append(self.fake_switch.stop())
+        if self.fake_tv:
+            steps.append(self.fake_tv.stop())
         for step in steps:   # keep shutting down the rest even if one part complains
             try:
                 await step
@@ -462,8 +476,12 @@ async def upload(body: dict = Body(...)):
 # ---- settings ------------------------------------------------------------
 @app.put("/api/settings/{section}")
 async def update_settings(section: str, body: dict = Body(...)):
-    if section not in ("switch", "lights", "alexa", "ui", "system", "power"):
+    if section not in ("switch", "lights", "alexa", "ui", "system", "power", "tv"):
         raise HTTPException(404)
+    if section == "tv":     # the rest is set by pairing
+        body = {k: v for k, v in body.items() if k in ("enabled", "input")}
+        if "input" in body and body["input"] not in [i["id"] for i in hub.cfg.data["tv"]["inputs"]]:
+            raise HTTPException(400, "That TV has no such input")
     if section == "power":
         if body.get("short_press", "screen") not in SHORT_PRESS or body.get("hold_action", "none") not in HOLD_ACTIONS:
             raise HTTPException(400, "bad power setting")
@@ -492,7 +510,7 @@ async def update_settings(section: str, body: dict = Body(...)):
     if section == "alexa":
         asyncio.create_task(hub.sync_alexa())
     await hub.broadcast()
-    return hub.cfg.data[section]
+    return hub.tv.state() if section == "tv" else hub.cfg.data[section]
 
 
 @app.post("/api/switch/test")
@@ -522,6 +540,41 @@ async def switch_reset():
                 "turn the TESmart off, wait 10 seconds, and turn it back on."}
     return {"ok": False, "message": "Reset, but the switch still isn't answering. Turn the TESmart off, wait 10 seconds, "
             "and turn it back on. This message changes when it's connected."}
+
+
+@app.post("/api/tv/discover")
+async def tv_discover():
+    try:
+        return {"tvs": await hub.tv.discover()}
+    except OSError as exc:
+        raise _err(exc)
+
+
+@app.post("/api/tv/pair")
+async def tv_pair(body: dict = Body(...)):
+    """{"host", "name"?, "brand"?}. Answers once someone has answered the question on the TV (up to 2 minutes)."""
+    try:
+        await hub.tv.pair(body.get("host"), str(body.get("name") or "")[:40])
+    except TvError as exc:
+        return {"ok": False, "message": str(exc)}
+    await hub.broadcast()
+    return {"ok": True, "message": f"Connected to {hub.cfg.data['tv']['name']}."}
+
+
+@app.post("/api/tv/test")
+async def tv_test():
+    """Do now what picking a console does."""
+    if not hub.tv.paired:
+        return {"ok": False, "message": "Connect a TV first."}
+    ok = await asyncio.shield(hub.tv.start())
+    return {"ok": ok, "message": hub.tv.status}
+
+
+@app.post("/api/tv/forget")
+async def tv_forget():
+    await hub.tv.forget()
+    await hub.broadcast()
+    return {"ok": True}
 
 
 @app.post("/api/lights/discover")

@@ -156,7 +156,7 @@ export function openEditor(index) {
 
 // ---------------------------------------------------------------- settings
 export function openSettings(start = "switch") {
-  const tabs = { switch: "Switch", lights: "Lights", alexa: "Alexa", display: "Display", system: "System" };
+  const tabs = { switch: "Switch", tv: "TV", lights: "Lights", alexa: "Alexa", display: "Display", system: "System" };
   let current = start;
   const tabBar = h("div", { class: "tabs" });
   const s = sheet({ title: "Settings", tabs: tabBar, onClose: () => document.removeEventListener("pp-state", onState) });
@@ -166,7 +166,7 @@ export function openSettings(start = "switch") {
     s.body.replaceChildren(...PAGES[current]());
   };
   // live-refresh status-type pages when state changes (not mid-typing pages)
-  const onState = () => { if (current === "alexa") draw(); };
+  const onState = () => { if (current === "alexa" || current === "tv") draw(); };
   document.addEventListener("pp-state", onState);
   draw();
 }
@@ -194,6 +194,8 @@ async function resetSwitch(btn, msg) {
   }
 }
 
+const tvPage = { busy: false, text: "", bad: false, found: null, seen: null };   // the TV page redraws on every update; this survives
+
 const PAGES = {
   switch() {
     const sw = app.state.switch;
@@ -214,6 +216,53 @@ const PAGES = {
       field("Input numbers start at 0", toggle(sw.response_zero_based, (v) => put("switch", { response_zero_based: v })),
         h("span", { class: "hint" }, "Leave on unless the screen shows the wrong input. tools/tesmart_probe.py checks this.")),
       h("p", { class: "hint" }, "TESmart default: 192.168.1.10 port 5000. Switch cabled straight to the Pi? Run deploy/switch-lan.sh once on the Pi (see README → Network)."),
+    ];
+  },
+
+  tv() {
+    const t = app.state.tv;
+    const redraw = () => document.dispatchEvent(new CustomEvent("pp-state"));
+    const run = async (text, job) => {
+      if (tvPage.busy) return;
+      Object.assign(tvPage, { busy: true, text, bad: false }); redraw();
+      try { await job(); } catch (e) { Object.assign(tvPage, { text: e.message, bad: true }); }
+      tvPage.busy = false; redraw();
+    };
+    const answer = (r) => Object.assign(tvPage, { text: r.message, bad: !r.ok });
+    const connect = (host, name = "") => run("Look at the TV: choose Yes (or Accept) with its remote.", async () => {
+      const r = await api("/api/tv/pair", { method: "POST", body: { host, name } });
+      if (r.ok) tvPage.found = null;
+      answer(r);
+    });
+    const find = () => run("Searching the network…", async () => {
+      tvPage.found = (await api("/api/tv/discover", { method: "POST" })).tvs;
+      Object.assign(tvPage, tvPage.found.length ? { text: "Tap Connect next to your TV." }
+        : { text: "No LG TV found. Turn the TV on and check that it's on the same network, or enter its address below.", bad: true });
+    });
+    const msg = msgLine();
+    // While waiting, say what for; otherwise the newest news wins (a console pick may have failed since).
+    if (t.status !== tvPage.seen) { tvPage.seen = t.status; if (!tvPage.busy) tvPage.text = ""; }
+    say(msg, tvPage.text || t.status, tvPage.text ? tvPage.bad : t.bad);
+    const btn = (label, cls, onclick) => h("button", { class: `btn ${cls}`, disabled: tvPage.busy, onclick }, label);
+    return [
+      ...(t.paired ? [
+        field("Turn on the TV and change its input", toggle(t.enabled, (v) => put("tv", { enabled: v })),
+          h("span", { class: "hint" }, "When you pick a console here, on a phone or with Alexa.")),
+        field("TV", h("span", {}, `${t.name} · ${t.host}`),
+          btn("Forget", "danger", async () => {
+            if (await confirmDialog("Forget this TV?", `Pixel Portal will stop controlling ${t.name}.`, { yes: "Forget", danger: true }))
+              run("", async () => { await api("/api/tv/forget", { method: "POST" }); });
+          })),
+        field("Pixel Portal is plugged into", choice(t.inputs.map((i) => [i.id, i.label]), t.input, (v) => put("tv", { input: v })),
+          t.input ? "" : h("span", { class: "hint" }, "Choose the TV input your HDMI switch uses.")),
+        field("Try it", btn("Test", "primary", () => run("Talking to the TV…", async () => answer(await api("/api/tv/test", { method: "POST" })))), msg),
+      ] : []),
+      field(t.paired ? "Use another TV" : "Find your TV", btn("🔍 Find TVs", t.paired ? "" : "primary", find), t.paired ? "" : msg),
+      ...(tvPage.found || []).map((tv) => h("div", { class: "device-row" },
+        h("div", { class: "grow" }, tv.name, h("small", {}, `LG webOS · ${tv.host}`)), btn("Connect", "", () => connect(tv.host, tv.name)))),
+      field(t.paired ? "TV address" : "Or enter its address", textField(t.host, { title: "TV address", mode: "num", max: 15 }, (v) => { if (v) connect(v, v === t.host ? t.name : ""); }),
+        h("span", { class: "hint" }, "Find it in the TV's network settings. Entering it connects again.")),
+      h("p", { class: "hint" }, "For LG webOS TVs. So Pixel Portal can turn the TV on, find “Turn on via Wi-Fi” (or “Mobile TV On”) in the TV's own settings and switch it on. That setting's place depends on the model."),
     ];
   },
 

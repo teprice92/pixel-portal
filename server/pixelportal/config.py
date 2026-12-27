@@ -66,6 +66,16 @@ DEFAULTS: dict[str, Any] = {
         "base_port": 52000,
         "extra_devices": True,      # "Game Lights" + "Attract Mode" switches
     },
+    "tv": {                         # turned on and switched to our input when a console is picked (tv.py)
+        "enabled": True,            # does nothing until a TV is connected in Settings
+        "brand": "webos",
+        "host": "",
+        "name": "",
+        "key": "",                  # from pairing; never sent to the screens
+        "macs": [],                 # for Wake-on-LAN
+        "inputs": [],               # [{"id": "HDMI_1", "label", "app"}] as the TV lists them
+        "input": None,              # the one Pixel Portal is plugged into
+    },
     "ui": {
         "theme": "pixel-portal",
         "sounds": True,

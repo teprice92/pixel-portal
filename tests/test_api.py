@@ -101,3 +101,21 @@ def test_switch_reset(client):
     assert not r["ok"] and "wait 10 seconds" in r["message"]
     client.hub.fake_switch.stuck = False
     assert client.post("/api/switch/reset").json()["ok"]
+
+
+def test_tv_follows_a_console_pick(client):
+    import time
+    assert client.post("/api/tv/test").json()["ok"] is False
+    host = client.post("/api/tv/discover").json()["tvs"][0]["host"]
+    assert client.post("/api/tv/pair", json={"host": host, "name": "Den"}).json()["ok"]
+    assert client.put("/api/settings/tv", json={"input": "HDMI_9"}).status_code == 400
+    out = client.put("/api/settings/tv", json={"input": "HDMI_2", "host": "10.0.0.1", "key": "x"})
+    assert out.json()["host"] == host and "fake-key" not in out.text + client.get("/api/state").text
+    client.post("/api/select/4")
+    for _ in range(50):
+        if client.hub.fake_tv.showing.endswith("hdmi2"):
+            break
+        time.sleep(.05)
+    assert client.hub.fake_tv.showing == "com.webos.app.hdmi2"
+    client.post("/api/tv/forget")
+    assert not client.get("/api/state").json()["tv"]["paired"] and not client.hub.cfg.data["tv"]["key"]
