@@ -135,13 +135,32 @@ its own, don't touch the TV, so it never turns on by surprise. If the TV turns o
 **Quick Start+** setting the other way, or connect the TV by network cable. If the TV gets a new address, connect it again (or
 reserve its address in your router).
 
-## 6. Alexa
+## 6. Upscaler (Morph 4K or RetroTINK 4K)
+Optional. Pixel Portal can load a picture preset when you pick a console, and act as the upscaler's remote.
+Choose yours in **Settings → Upscaler**. A **Picture** button then appears at the bottom of the main screen: it
+opens the remote, and the upscaler's own menu shows on the TV.
+
+- **Morph 4K**: put it on the same Wi-Fi as the Pi. Enter the user name and password of its web page, then press
+  **Test**. The password is stored in `data/config.json` on the Pi.
+- **RetroTINK 4K (Pro/CE)**: connect its USB-C port to the Pi, then press **Find**. That port also powers the
+  RetroTINK, and the Pi can't supply enough, so use a cable or powered hub that brings in the RetroTINK's own power.
+  Firmware 1.75 or newer is best: older versions work but never answer, so problems can't be reported.
+  If it says it isn't allowed to use the USB port, run `deploy/install.sh` again and reboot.
+
+Then tap ✎ on each console and choose its preset (Morph) or profile button 1–12 (RetroTINK). Make the presets on the
+upscaler first; Pixel Portal only loads them.
+
+**A console with its own cable to the upscaler** (a Genesis on component, say): set **Plugged into** to **Upscaler**.
+Its tile then leaves the HDMI switch alone. Save its preset on the upscaler with that input selected, so loading it
+also changes the input. There are 8 tiles in all, shared between both kinds.
+
+## 7. Alexa
 *Settings → Alexa* must be on. Say **"Alexa, discover devices."** Each console appears as a smart plug
 named after its tile, plus **Game Lights** and **Attract Mode**. Then:
 "Alexa, turn on GameCube" · "Alexa, turn off game lights" · "Alexa, turn on attract mode".
 Renamed a console? Discover again. Tip: Alexa Routines give you custom phrases ("Alexa, it's Mario time" → turn on N64).
 
-## 7. Updating, restarting, resetting
+## 8. Updating, restarting, resetting
 *Settings → System*:
 - **Check for updates / Update now** pulls the newest version from GitHub, installs it and restarts (about a minute).
 - **Restart app**, **Reload screen**, **Reboot Pi**, **Shut down**.

@@ -23,8 +23,9 @@ from .config import CONSOLES_DIR, NUM_PORTS, THEMES_DIR, UPLOADS_DIR, WEB_DIR, C
 from .govee import GoveeLan
 from .govee import MAX_SEGMENTS
 from .lights import MODES, LightEngine, parse_target
-from .mocks import FakeLgTv, FakeTesmartServer, MockGovee
+from .mocks import FakeLgTv, FakeMorph, FakeTesmartServer, FakeTink, MockGovee
 from .power import Backlight, Button
+from .scaler import BUTTONS, CLEAN, KINDS, RetroTink, ScalerControl, ScalerError, clean_host
 from .tesmart import TesmartSwitch
 from .tv import TvControl, TvError
 
@@ -74,7 +75,11 @@ class Hub:
         self.alexa = AlexaHub()
         self.tv = TvControl(lambda: self.cfg.data["tv"], lambda v: self.cfg.update_section("tv", v), self.tv_said)
         self.fake_switch: FakeTesmartServer | None = None
+        self.scaler = ScalerControl(lambda: self.cfg.data["scaler"], self.scaler_said)
+        self.switch_input: int | None = None    # what the switch last said; self.active can be a console that isn't on it
         self.fake_tv: FakeLgTv | None = None
+        self.fake_morph: FakeMorph | None = None
+        self.fake_tink: FakeTink | None = None
         self.active: int | None = None
         self.clients: set[WebSocket] = set()
         self.last_activity = time.monotonic()
@@ -113,6 +118,7 @@ class Hub:
             "alexa": {"enabled": d["alexa"]["enabled"], "running": self.alexa.running, "ip": self.alexa.ip,
                       "error": self.alexa.last_error, "names": [v.name for v in self.alexa.devices.values()]},
             "tv": self.tv.state(),
+            "scaler": self.scaler.state(),
             "ui": d["ui"],
             "system": d["system"],
             "power": {**d["power"], "screen_on": self.screen_on, "button_found": bool(self.button.device),
@@ -175,17 +181,26 @@ class Hub:
         self.touch()
         if not self.screen_on:
             await self.set_screen(True)
-        try:
-            await self.switch.switch(index)
-        except Exception as exc:  # noqa: BLE001
-            log.warning("switch failed: %s", exc)
-            await self.broadcast()
-            raise
+        port = self.cfg.data["ports"][index - 1]
+        if not port["direct"]:
+            try:
+                await self.switch.switch(index)
+            except Exception as exc:  # noqa: BLE001
+                log.warning("switch failed: %s", exc)
+                await self.broadcast()
+                raise
+            self.switch_input = index
         self.active = index
         await self.broadcast()
         await self.broadcast({"type": "selected", "port": index, "source": source, "client": client})
         asyncio.create_task(self.lights.apply(index))
         self.tv.console_picked()
+        self.scaler.console_picked(port)
+
+    async def scaler_said(self, text: str, bad: bool) -> None:
+        await self.broadcast()
+        if bad:
+            await self.broadcast({"type": "scaler", "message": text})
 
     async def tv_said(self, text: str, bad: bool) -> None:
         await self.broadcast()
@@ -246,9 +261,11 @@ class Hub:
                 was = (self.active, self.switch.connected)
                 try:
                     current = await self.switch.query()
-                    if current and current != self.active:
-                        self.active = current
-                        asyncio.create_task(self.lights.apply(current))
+                    if current and current != self.switch_input:
+                        self.switch_input = current
+                        if current != self.active:
+                            self.active = current
+                            asyncio.create_task(self.lights.apply(current))
                 except Exception:  # noqa: BLE001 - switch offline etc.: already in switch.last_error
                     pass
                 if (self.active, self.switch.connected) != was:
@@ -308,6 +325,8 @@ class Hub:
             self.switch.configure("127.0.0.1", self.fake_switch.port, True)
             self.fake_tv = await FakeLgTv().start()
             self.fake_tv.attach(self.tv)
+            self.fake_morph, self.fake_tink = await FakeMorph().start(), FakeTink()
+            self.scaler.kinds = {"morph": self.fake_morph.client(KINDS["morph"]), "retrotink": self.fake_tink.client(KINDS["retrotink"])}
             if not self.cfg.data["lights"]["devices"]:
                 # Demo setup: one segmented RGBIC strip wrapping every cube,
                 # 3 segments per cube (the budget option), plus spare strips.
@@ -337,11 +356,13 @@ class Hub:
             with contextlib.suppress(Exception):
                 self.backlight.set(True)   # never leave the screen dark across a restart
         steps = [self.button.stop(), self.lights.stop_attract(), self.alexa.stop(), self.switch.close(), self.govee.close(),
-                 self.tv.stop()]
+                 self.tv.stop(), self.scaler.stop()]
         if self.fake_switch:
             steps.append(self.fake_switch.stop())
         if self.fake_tv:
             steps.append(self.fake_tv.stop())
+        if self.fake_morph:
+            steps.append(self.fake_morph.stop())
         for step in steps:   # keep shutting down the rest even if one part complains
             try:
                 await step
@@ -448,6 +469,14 @@ async def update_port(index: int, body: dict = Body(...)):
         clean["lights"] = list(dict.fromkeys(str(t) for t in body["lights"] if ok(t)))
     if "hidden" in body:
         clean["hidden"] = bool(body["hidden"])
+    if "direct" in body:
+        clean["direct"] = bool(body["direct"])
+    if isinstance(body.get("scaler"), dict):
+        try:
+            clean["scaler"] = {**hub.cfg.data["ports"][index - 1]["scaler"],
+                               **{k: CLEAN[k](v) for k, v in body["scaler"].items() if k in CLEAN}}
+        except ScalerError as exc:
+            raise _err(exc, 400)
     hub.cfg.update_port(index - 1, clean)
     await hub.broadcast()
     asyncio.create_task(hub.lights.apply(hub.active))
@@ -476,8 +505,23 @@ async def upload(body: dict = Body(...)):
 # ---- settings ------------------------------------------------------------
 @app.put("/api/settings/{section}")
 async def update_settings(section: str, body: dict = Body(...)):
-    if section not in ("switch", "lights", "alexa", "ui", "system", "power", "tv"):
+    if section not in ("switch", "lights", "alexa", "ui", "system", "power", "tv", "scaler"):
         raise HTTPException(404)
+    if section == "scaler":
+        body.pop("serial", None)    # set by finding it
+        if body.get("kind", "none") not in ("none", *KINDS):
+            raise HTTPException(400, "Unknown upscaler")
+        if "host" in body:
+            try:
+                body["host"] = clean_host(body["host"])
+            except ScalerError as exc:
+                raise _err(exc, 400)
+        for k in ("user", "password"):
+            if k in body:
+                body[k] = str(body[k])[:64]
+        for k in ("enabled", "older"):
+            if k in body:
+                body[k] = bool(body[k])
     if section == "tv":     # the rest is set by pairing
         body = {k: v for k, v in body.items() if k in ("enabled", "input")}
         if "input" in body and body["input"] not in [i["id"] for i in hub.cfg.data["tv"]["inputs"]]:
@@ -510,7 +554,9 @@ async def update_settings(section: str, body: dict = Body(...)):
     if section == "alexa":
         asyncio.create_task(hub.sync_alexa())
     await hub.broadcast()
-    return hub.tv.state() if section == "tv" else hub.cfg.data[section]
+    if section in ("tv", "scaler"):     # these hold a key or password
+        return {"tv": hub.tv, "scaler": hub.scaler}[section].state()
+    return hub.cfg.data[section]
 
 
 @app.post("/api/switch/test")
@@ -575,6 +621,54 @@ async def tv_forget():
     await hub.tv.forget()
     await hub.broadcast()
     return {"ok": True}
+
+
+@app.post("/api/scaler/test")
+async def scaler_test():
+    try:
+        return {"ok": True, "message": await hub.scaler.do(lambda d: d.check())}
+    except ScalerError as exc:
+        return {"ok": False, "message": str(exc)}
+
+
+@app.post("/api/scaler/find")
+async def scaler_find():
+    """Find the RetroTINK among the Pi's USB devices."""
+    try:
+        r = await hub.scaler.kinds.get("retrotink", RetroTink).find()
+    except ScalerError as exc:
+        return {"ok": False, "message": str(exc)}
+    hub.cfg.update_section("scaler", {k: r[k] for k in ("serial", "older") if k in r})
+    await hub.broadcast()
+    return {"ok": r["ok"], "message": r["message"]}
+
+
+@app.post("/api/scaler/button")
+async def scaler_button(body: dict = Body(...)):
+    """{"button": menu|ok|back|up|down|left|right, "held"?: true while it's held down}"""
+    button = body.get("button")
+    if button not in BUTTONS:
+        raise HTTPException(400, "Unknown button")
+    hub.touch()
+    try:
+        await hub.scaler.do(lambda d: d.press(button, bool(body.get("held"))))
+    except ScalerError as exc:
+        raise _err(exc)
+    return {"ok": True}
+
+
+@app.get("/api/scaler/presets")
+async def scaler_presets(folder: str = "/sdcard/presets"):
+    """Morph: what's on its SD card, and the preset it's using now."""
+    if hub.cfg.data["scaler"]["kind"] != "morph":
+        raise HTTPException(400, "Only the Morph has a list of presets")
+
+    async def look(d):
+        return {**await d.presets(folder), "loaded": await d.loaded()}
+    try:
+        return await hub.scaler.do(look)
+    except ScalerError as exc:
+        raise _err(exc)
 
 
 @app.post("/api/lights/discover")

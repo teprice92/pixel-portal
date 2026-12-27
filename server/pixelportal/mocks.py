@@ -7,6 +7,7 @@ The real drivers talk to these fakes, so mock mode exercises real code paths.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 
 from .govee import decode_segment_packet
@@ -242,3 +243,168 @@ class FakeLgTv:
                 await reply("response", out)
         except Exception as exc:  # noqa: BLE001 - the app hung up
             log.debug("fake tv: %r", exc)
+
+
+class FakeMorph:
+    """A Morph 4K on localhost: digest login, buttons, presets, and the SD card list over a websocket."""
+    FILES = {"/sdcard/presets": [("N64.ini", False), ("Saturn RGB.ini", False), ("Auto", True), ("CRT looks", True), ("notes.txt", False)],
+             "/sdcard/presets/CRT looks": [("PVM.ini", False)]}
+
+    def __init__(self) -> None:
+        self.port = self.ws_port = 0
+        self.user, self.password = "morph4k", ""
+        self.loaded = "/sdcard/presets/Auto/default.ini"
+        self.pressed: list[str] = []
+        self.applied: list[str] = []
+        self.tickets = True             # False = older firmware
+        self.forget_next = False        # drops the next preset, as when the picture changes underneath it
+        self._servers: list = []
+
+    async def start(self) -> "FakeMorph":
+        from websockets import serve
+        web = await asyncio.start_server(self._http, "127.0.0.1", 0)
+        ws = await serve(self._ws, "127.0.0.1", 0, subprotocols=["morph4k"])
+        self.port = web.sockets[0].getsockname()[1]
+        self.ws_port = next(iter(ws.sockets)).getsockname()[1]
+        self._servers = [web, ws]
+        return self
+
+    async def stop(self) -> None:
+        for s in self._servers:
+            s.close()
+
+    def client(self, Morph):
+        fake = self
+
+        class Local(Morph):
+            port, ws_port = fake.port, fake.ws_port
+
+            def __init__(self, settings: dict):
+                super().__init__({**settings, "host": "127.0.0.1"})
+                self.settle = 0.05
+        return Local
+
+    def _login_ok(self, method: str, header: str) -> bool:
+        import hashlib
+        import re
+        p = {k: a or b for k, a, b in re.findall(r'(\w+)=(?:"([^"]*)"|([^\s,]+))', header)}
+
+        def md5(x: str) -> str:
+            return hashlib.md5(x.encode()).hexdigest()
+        want = md5(":".join([md5(f"{self.user}:Morph:{self.password}"), p.get("nonce", ""), p.get("nc", ""),
+                             p.get("cnonce", ""), "auth", md5(f"{method}:{p.get('uri', '')}")]))
+        return p.get("username") == self.user and p.get("response") == want
+
+    async def _http(self, reader, writer) -> None:
+        import json
+        import urllib.parse
+        with contextlib.suppress(OSError, asyncio.IncompleteReadError):
+            lines = (await reader.readuntil(b"\r\n\r\n")).decode().split("\r\n")
+            method, path, _ = lines[0].split(" ")
+            login = next((x.split(":", 1)[1] for x in lines if x.lower().startswith("authorization:")), "")
+            path = urllib.parse.unquote(path)
+            code, body = 200, "OK"
+            if not self._login_ok(method, login):
+                code, body = 401, "login"
+            elif path.startswith("/btn/"):
+                self.pressed.append(path[5:])
+            elif path == "/loaded_preset":
+                body = self.loaded
+            elif path == "/firmware-info":
+                body = json.dumps({"driver_id": "morph4k", "standby_mode": False, "firmware": {"version": "fx-framework 4.1.8"}})
+            elif path == "/ws/ticket" and self.tickets:
+                body = "ab" * 16
+            elif path.startswith("/preset-apply/"):
+                preset = path.removeprefix("/preset-apply")
+                folder, _, name = preset.rpartition("/")
+                self.applied.append(preset)
+                if preset == "/-":
+                    self.loaded = "/sdcard/presets/Auto/default.ini"
+                    body = "OK: " + self.loaded
+                elif (name, False) not in self.FILES.get(folder, []):
+                    body = "ERROR_APPLYING_PRESET_FILE_ERROR"
+                elif self.forget_next:
+                    self.forget_next = False
+                else:
+                    self.loaded = preset
+            else:
+                code, body = 404, "not found"
+            extra = 'WWW-Authenticate: Digest realm="Morph", nonce="n1", qop="auth", algorithm=MD5\r\n' if code == 401 else ""
+            writer.write(f"HTTP/1.1 {code} X\r\n{extra}Content-Length: {len(body.encode())}\r\nConnection: close\r\n\r\n{body}".encode())
+            await writer.drain()
+        writer.close()
+
+    async def _ws(self, ws) -> None:
+        import json
+        async for msg in ws:
+            if msg == "start_sdcard":
+                await ws.send("1")
+            elif msg.startswith("sdcard="):
+                folder = json.loads(msg[7:])["v"][0]
+                await ws.send(json.dumps({"e": [{"n": f"/{n}", "d": d} for n, d in self.FILES.get(folder, [])], "r": folder}))
+
+
+class FakeTink:
+    """A RetroTINK 4K's serial port. Also stands in for the port object itself."""
+
+    def __init__(self) -> None:
+        self.baud = 2_000_000
+        self.on, self.plugged = True, True
+        self.boot_reads = 0             # how many "ver" it misses while starting
+        self.heard: list[str] = []
+        self._out = b""
+
+    def client(self, RetroTink):
+        fake = self
+
+        class Local(RetroTink):
+            @staticmethod
+            def ports() -> list[str]:
+                return ["/dev/fake-tink"] if fake.plugged else []
+
+            @staticmethod
+            def _open(path: str, baud: int):
+                if not fake.plugged:
+                    raise OSError("No such file")
+                fake._speed, fake._out = baud, b""
+                return fake
+        return Local
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_exc) -> None:
+        pass
+
+    def reset_input_buffer(self) -> None:
+        self._out = b""
+
+    def flush(self) -> None:
+        pass
+
+    def write(self, data: bytes) -> None:
+        if self._speed != self.baud:
+            return                      # wrong speed: just noise
+        line = data.decode().strip()
+        self.heard.append(line)
+        if self.baud == 115_200:
+            return                      # older firmware doesn't answer
+        if not self.on:
+            if line == "pwr on":
+                self.on, self.boot_reads = True, 1
+                self._out = b"[COM] Power On Requested\r\n"
+        elif self.boot_reads:
+            self.boot_reads -= 1
+        elif line == "ver":
+            self._out = b"[COM] RT4K FW Version: 1.75\r\n"
+        elif line.startswith("remote "):
+            self._out = f"[COM] Serial Remote: {line[7:]}\r\n".encode()
+        else:
+            self._out = f"[COM] Bad Command: {line}\r\n".encode()
+
+    def read(self, _n: int) -> bytes:
+        import time
+        out, self._out = self._out, b""
+        if not out:
+            time.sleep(0.01)
+        return out

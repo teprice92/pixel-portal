@@ -147,7 +147,7 @@ if [[ -f "$BOOT_CFG" ]]; then
     echo "  ! I2C is on (dtparam=i2c_arm=on). GPIO3 is also I2C SCL, so the power button can't share it."
   fi
 fi
-sudo usermod -aG input,video "$APP_USER"
+sudo usermod -aG input,video,dialout "$APP_USER"
 # Let the app (running as $APP_USER) switch the Touch Display backlight off and on.
 echo 'SUBSYSTEM=="backlight", ACTION=="add", RUN+="/bin/chgrp video /sys%p/bl_power /sys%p/brightness", RUN+="/bin/chmod g+w /sys%p/bl_power /sys%p/brightness"' \
   | sudo tee /etc/udev/rules.d/99-pixelportal-backlight.rules >/dev/null

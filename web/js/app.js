@@ -4,6 +4,7 @@ import { pauseParticles, setParticles } from "./particles.js";
 import { configure as configureSound, themeSound } from "./sounds.js";
 import { $, $$, CLIENT_ID, api, h, toast } from "./ui.js";
 import { openEditor, openSettings, openThemes } from "./sheets.js";
+import { openScalerRemote } from "./scaler.js";
 import { badgeEl, resolveStyle } from "./badges.js";
 import { enableDragScroll } from "./drag-scroll.js";
 
@@ -68,6 +69,7 @@ function renderChrome() {
   $$("#lightModes button").forEach((b) => b.classList.toggle("on", s.lights.enabled && b.dataset.mode === s.lights.mode));
   $("#brightVal").textContent = `${s.lights.brightness}%`;
   $("#attractBtn").classList.toggle("on", s.attract);
+  $("#scalerBtn").hidden = s.scaler.kind === "none";
   const pill = (id, cls, title) => { const el = $(id); el.className = `pill ${cls}`; el.title = title; };
   pill("#pillSwitch", s.switch.online ? "ok" : "", s.switch.online ? `Switch online (${s.switch.host})` : `Switch offline: ${s.switch.error || "not connected"}`);
   const devCount = Object.keys(s.lights.devices).length;
@@ -160,6 +162,7 @@ function wireDock() {
   $("#dimBtn").addEventListener("click", () => bump(-15));
   $("#brightBtn").addEventListener("click", () => bump(15));
   $("#attractBtn").addEventListener("click", () => api("/api/lights/attract", { method: "POST", body: { on: !app.state.attract } }));
+  $("#scalerBtn").addEventListener("click", () => { themeSound(app.engine.current, "tap"); openScalerRemote(); });
   $("#themeBtn").addEventListener("click", () => { themeSound(app.engine.current, "tap"); openThemes(); });
   $("#settingsBtn").addEventListener("click", () => { themeSound(app.engine.current, "tap"); openSettings(); });
 }
@@ -196,6 +199,8 @@ function connect() {
       wakeScreen();
     } else if (msg.type === "tv") {
       toast(msg.bad ? "The TV didn't follow. See Settings → TV." : msg.message, msg.bad);
+    } else if (msg.type === "scaler") {
+      toast("The upscaler didn't follow. See Settings → Upscaler.", true);
     } else if (msg.type === "button") {
       showHold(msg);
     } else if (msg.type === "reload") {

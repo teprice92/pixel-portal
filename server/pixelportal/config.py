@@ -49,6 +49,8 @@ DEFAULTS: dict[str, Any] = {
             "color": None,          # light/glow color; None = console's default color
             "lights": [],           # Govee device ids lighting this cube
             "hidden": False,
+            "direct": False,        # True = plugged into the upscaler, not the HDMI switch
+            "scaler": {"morph": None, "retrotink": None},   # picture preset for each kind (scaler.py)
         }
         for i in range(NUM_PORTS)
     ],
@@ -75,6 +77,15 @@ DEFAULTS: dict[str, Any] = {
         "macs": [],                 # for Wake-on-LAN
         "inputs": [],               # [{"id": "HDMI_1", "label", "app"}] as the TV lists them
         "input": None,              # the one Pixel Portal is plugged into
+    },
+    "scaler": {                     # external upscaler (scaler.py)
+        "kind": "none",             # none | morph | retrotink
+        "enabled": True,            # load each console's preset when it's picked
+        "host": "morph4k.local",    # Morph: address, and the login of its web page
+        "user": "morph4k",
+        "password": "",             # never sent to the screens
+        "serial": "",               # RetroTINK: its USB serial device
+        "older": False,             # RetroTINK firmware before 1.75
     },
     "ui": {
         "theme": "pixel-portal",

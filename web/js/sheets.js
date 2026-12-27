@@ -2,6 +2,7 @@
 import { LOW_END, app, applyTheme, badgeStyle, portBadge, portColor } from "./app.js";
 import { MODERN, badgeEl } from "./badges.js";
 import { textField } from "./keyboard.js";
+import { scalerFields, scalerPage } from "./scaler.js";
 import { themeSound } from "./sounds.js";
 import { api, confirmDialog, debounce, field, h, sheet, stepper, toast, toggle } from "./ui.js";
 
@@ -150,13 +151,14 @@ export function openEditor(index) {
     }
   }
   s.body.append(field("Cube lights", lightBox));
+  s.body.append(...scalerFields(port));
   s.body.append(field("Hide this input", toggle(port.hidden, (v) => { port.hidden = v; }),
     h("span", { class: "hint" }, "Hidden inputs disappear from the grid and Alexa.")));
 }
 
 // ---------------------------------------------------------------- settings
 export function openSettings(start = "switch") {
-  const tabs = { switch: "Switch", tv: "TV", lights: "Lights", alexa: "Alexa", display: "Display", system: "System" };
+  const tabs = { switch: "Switch", tv: "TV", scaler: "Upscaler", lights: "Lights", alexa: "Alexa", display: "Display", system: "System" };
   let current = start;
   const tabBar = h("div", { class: "tabs" });
   const s = sheet({ title: "Settings", tabs: tabBar, onClose: () => document.removeEventListener("pp-state", onState) });
@@ -166,7 +168,7 @@ export function openSettings(start = "switch") {
     s.body.replaceChildren(...PAGES[current]());
   };
   // live-refresh status-type pages when state changes (not mid-typing pages)
-  const onState = () => { if (current === "alexa" || current === "tv") draw(); };
+  const onState = () => { if (["alexa", "tv", "scaler"].includes(current)) draw(); };
   document.addEventListener("pp-state", onState);
   draw();
 }
@@ -265,6 +267,8 @@ const PAGES = {
       h("p", { class: "hint" }, "For LG webOS TVs. So Pixel Portal can turn the TV on, find “Turn on via Wi-Fi” (or “Mobile TV On”) in the TV's own settings and switch it on. That setting's place depends on the model."),
     ];
   },
+
+  scaler: () => scalerPage(put),
 
   lights() {
     const L = app.state.lights;

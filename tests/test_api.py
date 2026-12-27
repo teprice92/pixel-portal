@@ -119,3 +119,40 @@ def test_tv_follows_a_console_pick(client):
     assert client.hub.fake_tv.showing == "com.webos.app.hdmi2"
     client.post("/api/tv/forget")
     assert not client.get("/api/state").json()["tv"]["paired"] and not client.hub.cfg.data["tv"]["key"]
+
+
+def test_upscaler(client):
+    import time
+    hub = client.hub
+
+    def until(fn):
+        end = time.monotonic() + 6
+        while not fn() and time.monotonic() < end:
+            time.sleep(.02)
+        return fn()
+    r = client.put("/api/settings/scaler", json={"kind": "morph", "password": "", "serial": "/dev/sda"})
+    assert r.status_code == 200 and "password" not in r.json() and r.json()["serial"] == ""
+    assert client.put("/api/settings/scaler", json={"host": "example.com"}).status_code == 400
+    assert client.put("/api/settings/scaler", json={"kind": "toaster"}).status_code == 400
+    assert client.post("/api/scaler/test").json()["ok"]
+    assert "N64.ini" in client.get("/api/scaler/presets").json()["files"]
+    assert client.put("/api/ports/4", json={"scaler": {"morph": "/etc/passwd"}}).status_code == 400
+    p = client.put("/api/ports/4", json={"scaler": {"morph": "/sdcard/presets/N64.ini"}}).json()
+    assert p["scaler"] == {"morph": "/sdcard/presets/N64.ini", "retrotink": None}
+    client.post("/api/select/4")
+    assert until(lambda: hub.fake_morph.loaded == "/sdcard/presets/N64.ini")
+    assert client.post("/api/scaler/button", json={"button": "menu"}).json()["ok"]
+    assert client.post("/api/scaler/button", json={"button": "self-destruct"}).status_code == 400
+
+    # a console plugged into the upscaler: the switch stays put, and polling it doesn't take over
+    client.put("/api/settings/scaler", json={"kind": "retrotink"})
+    assert client.post("/api/scaler/find").json()["ok"]
+    client.put("/api/ports/5", json={"direct": True, "scaler": {"retrotink": 2}})
+    client.post("/api/select/5")
+    assert until(lambda: "remote prof2" in hub.fake_tink.heard)
+    assert hub.fake_switch.active == 4
+    time.sleep(2.5)
+    assert client.get("/api/state").json()["active"] == 5
+    # someone presses the switch's own button: the app follows
+    hub.fake_switch.active = 6
+    assert until(lambda: client.get("/api/state").json()["active"] == 6)
