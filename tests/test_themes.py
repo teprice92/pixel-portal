@@ -21,5 +21,8 @@ def test_every_console_has_a_badge():
     for c in consoles:
         assert (root / "consoles" / "badges" / f"{c['id']}.svg").exists(), c["id"]
         for style in (root / "consoles" / "badges").iterdir():
-            if style.is_dir():
+            if style.name == "photo":       # "other" has no photo: the app shows its smooth drawing
+                assert c["id"] == "other" or (style / f"{c['id']}.webp").exists(), f"photo/{c['id']}"
+                assert c["id"] == "other" or f"| {c['id']} |" in (style / "CREDITS.md").read_text(encoding="utf-8")
+            elif style.is_dir():
                 assert (style / f"{c['id']}.svg").exists(), f"{style.name}/{c['id']}"

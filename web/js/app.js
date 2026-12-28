@@ -223,13 +223,22 @@ function showRestarting(reason) {
 // Screen off: the server turns the backlight off; this black layer hides the UI anyway (and is
 // all you get where there's no backlight control) and eats the first tap, which turns it back on.
 let screenOff = null;
+// The screensaver and the black "screen off" layer are for the Pi's own screen, not for phones.
+const ON_PI = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+/** Run `wake` once the whole tap is over, so none of it reaches the tiles under the layer. */
+function onTap(layer, wake) {
+  let done = false;
+  const finish = (e) => { e?.stopPropagation(); if (!done) { done = true; wake(); } };
+  layer.addEventListener("click", finish);
+  for (const ev of ["pointerup", "pointercancel"]) layer.addEventListener(ev, () => setTimeout(finish, 350));   // a swipe gives no click
+}
 function showScreenOff(off) {
+  off &&= ON_PI;
   if (off && !screenOff) {
     screenOff = h("div", { id: "screen-off" });
-    screenOff.addEventListener("pointerdown", (e) => {
-      e.stopPropagation(); e.preventDefault();
-      api("/api/screen", { method: "POST", body: { on: true } }).catch(() => {});
-    }, { capture: true });
+    const layer = screenOff;
+    const listen = () => onTap(layer, () => { api("/api/screen", { method: "POST", body: { on: true } }).catch(listen); });
+    listen();
     document.body.append(screenOff);
   } else if (!off && screenOff) {
     screenOff.remove(); screenOff = null;
@@ -266,7 +275,7 @@ function startSaver() {
     h("b", { class: "display" }, name || "Pixel Portal"),
     h("small", { class: "display" }, app.engine.current.copy.bootText));
   saver = h("div", { id: "screensaver" }, logo);
-  saver.addEventListener("pointerdown", (e) => { e.stopPropagation(); e.preventDefault(); wakeScreen(); }, { capture: true });
+  onTap(saver, wakeScreen);
   document.body.append(saver);
   let x = 100, y = 100, dx = 1.3, dy = 1.1;
   const step = () => {
@@ -286,7 +295,7 @@ addEventListener("pointerdown", () => {
 }, true);
 setInterval(() => {
   const mins = app.state?.ui.screensaver_minutes;
-  if (mins && !saver && !document.querySelector(".scrim") && Date.now() - lastTouch > mins * 60000) startSaver();
+  if (ON_PI && mins && !saver && !document.querySelector(".scrim") && Date.now() - lastTouch > mins * 60000) startSaver();
 }, 5000);
 
 // ---------- clock ----------

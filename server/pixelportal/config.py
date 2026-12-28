@@ -93,7 +93,7 @@ DEFAULTS: dict[str, Any] = {
         "volume": 60,
         "screensaver_minutes": 5,   # 0 = never
         "columns": 4,
-        "badge_style": "theme",     # theme | classic | <pixel style> | modern-card | modern-glass | modern-minimal
+        "badge_style": "theme",     # theme | classic | <pixel style> | smooth | photo | modern-card | modern-glass | modern-minimal
         "performance": "auto",      # auto (lite on a Raspberry Pi / low-memory device) | lite | full
     },
     "system": {

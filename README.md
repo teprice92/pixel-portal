@@ -273,5 +273,6 @@ Project notes for Claude Code are in [CLAUDE.md](CLAUDE.md).
 
 ## Credits
 LG TV pairing details follow [aiowebostv](https://github.com/home-assistant-libs/aiowebostv) (Apache-2.0).
-Fonts: SIL Open Font License (see `web/fonts/OFL-NOTICE.txt`). Console badges are original pixel art;
+Fonts: SIL Open Font License (see `web/fonts/OFL-NOTICE.txt`). Drawn console badges are original art;
+the console photos are by Evan Amos (public domain, two CC BY-SA 3.0: see `consoles/badges/photo/CREDITS.md`);
 console names are trademarks of their owners and are used only to label your own hardware.

@@ -29,7 +29,7 @@ must stay complete.
 | `tagline` | string | Under the logo |
 | `extends` | theme id \| null | Parent theme |
 | `order` | number | Picker position (low first) |
-| `badges` | badge style | Console badge style: `modern-card` `modern-glass` `modern-minimal` (vector, drawn in the theme's fonts), `classic` pixel, or a themed pixel set in `consoles/badges/` — `phosphor` `neon` `chrome` `hologram` `noir` `gold` `ink` `vapor` `amber`. Files in the theme's own `badges/` folder override single consoles |
+| `badges` | badge style | Console badge style: `modern-card` `modern-glass` `modern-minimal` (vector, drawn in the theme's fonts), `classic` pixel, `smooth` (drawn consoles, not pixelated), `photo` (photos of the consoles), or a themed pixel set in `consoles/badges/` — `phosphor` `neon` `chrome` `hologram` `noir` `gold` `ink` `vapor` `amber`. Files in the theme's own `badges/` folder override single consoles |
 | `colors.bg` | hex | Page background |
 | `colors.panel`, `colors.panel2` | hex | Tiles, buttons, sheets (panel2 = lighter, used in gradients) |
 | `colors.fg`, `colors.muted` | hex | Main and secondary text — keep `fg` on `bg` ≥ 4.5:1 contrast |
@@ -78,7 +78,8 @@ optional CRT scanlines and glow). New style: add an entry to `STYLES`, run `pyth
 `themes/<id>/badges/<console id>.png` — it beats the style for that console. Uploaded user logos always win.
 
 Modern badges (`web/js/badges.js`) show the console's `short` label and `icon` from `consoles/consoles.json`, colored
-with the console color. Users can override any theme in *Settings → Display → Badge style*.
+with the console color. `smooth` badges are drawn by `tools/make_smooth_badges.py`; `photo` badges are made from photos by
+`tools/make_photo_badges.py`, with sources and licenses in `consoles/badges/photo/CREDITS.md`. Users can override any theme in *Settings → Display → Badge style*.
 
 ## theme.css
 Loaded only while the theme (or a theme that extends it) is active, so use plain selectors.

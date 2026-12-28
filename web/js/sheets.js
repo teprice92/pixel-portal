@@ -368,7 +368,7 @@ const PAGES = {
       field("Sound effects volume", stepper(ui.volume, { min: 0, max: 100, step: 10, suffix: "%" }, debounce((v) => put("ui", { volume: v }))),
         h("span", { class: "hint" }, "Pixel Portal's own beeps. The Pi's overall volume is under System.")),
       field("Screensaver after", stepper(ui.screensaver_minutes, { min: 0, max: 60, step: 1, suffix: " min" }, debounce((v) => put("ui", { screensaver_minutes: v }))),
-        h("span", { class: "hint" }, "0 = never")),
+        h("span", { class: "hint" }, "0 = never. Only on the Pi's own screen, not on phones.")),
       field("Badge style", badgePicker(ui.badge_style || "theme")),
       field("Grid columns", stepper(ui.columns, { min: 2, max: 4, step: 1 }, debounce((v) => put("ui", { columns: v })))),
       field("Effects", choice([["auto", "Auto"], ["lite", "Lite"], ["full", "Full"]], ui.performance || "auto",
@@ -514,6 +514,8 @@ const BADGE_CHOICES = [
   ["modern-glass", "Modern glass"],
   ["modern-minimal", "Modern minimal"],
   ["classic", "Pixel classic"],
+  ["smooth", "Smooth consoles"],
+  ["photo", "Console photos"],
 ];
 
 function badgePicker(current) {

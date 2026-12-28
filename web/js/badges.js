@@ -3,12 +3,15 @@
 // Badge styles
 //   classic                 the original pixel sprites (consoles/badges/<id>.svg)
 //   <pixel style>           themed pixel sets (consoles/badges/<style>/<id>.svg, tools/make_art.py)
+//   smooth                  drawings of the consoles, not pixelated (tools/make_smooth_badges.py)
+//   photo                   photos of the consoles (tools/make_photo_badges.py, credits next to them)
 //   modern-card             solid gradient card in the console's color, big short label
 //   modern-glass            frosted card with a glowing console-color border
 //   modern-minimal          just the icon and label, no card
 // A theme picks its default with "badges"; Settings → Display → Badge style can override it.
 // Modern badges use the theme's fonts, so they always match and stay sharp at any size.
 
+const PICTURES = ["smooth", "photo"];   // shown bigger, and never with hard pixels
 export const MODERN = ["modern-card", "modern-glass", "modern-minimal"];
 
 // Original, generic line icons (24×24, stroke = currentColor).
@@ -61,6 +64,7 @@ export function badgeEl(engine, c, { style, themeId, color } = {}) {
   const img = document.createElement("img");
   img.alt = "";
   img.draggable = false;
+  if (PICTURES.includes(style)) img.className = "picture";
   img.src = engine.badgeUrl(c.id, themeId, style);
   return img;
 }

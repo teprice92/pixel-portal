@@ -118,6 +118,7 @@ html[data-overlay="grid"] #overlay::before {
   object-fit: contain; image-rendering: pixelated; filter: drop-shadow(0 6px 10px rgba(0,0,0,.45));
   transition: transform .2s;
 }
+.art img.picture { max-width: 94%; image-rendering: auto; filter: none; }
 .tile.active .art img, .tile.active .art .mbadge { transform: scale(1.06); }
 .art { container-type: size; }
 .mbadge {
