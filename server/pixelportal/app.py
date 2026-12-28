@@ -117,7 +117,7 @@ class Hub:
     def games_link(self) -> str:
         """The games app's address. Pour Decisions can open on the console that's on ("#games=ps2")."""
         url = self.cfg.data["games"]["url"]
-        if "/pour-decisions" not in url or "#" in url:
+        if "//pour-decisions" not in url and "/pour-decisions/" not in url or "#" in url:
             return url
         console = self.cfg.data["ports"][self.active - 1].get("console") if self.active else None
         if not console or console == "other":

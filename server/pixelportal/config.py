@@ -30,8 +30,10 @@ NUM_PORTS = 8
 _DEFAULT_CONSOLES = ["nes", "snes", "genesis", "n64", "ps1", "ps2", "gamecube", "xbox360"]
 _DEFAULT_NAMES = ["NES", "Super NES", "Genesis", "N64", "PlayStation", "PS2", "GameCube", "Xbox 360"]
 
+OLD_GAMES_URL = "https://teprice92.github.io/pour-decisions/"     # the default in version 1
+
 DEFAULTS: dict[str, Any] = {
-    "version": 1,
+    "version": 2,
     "switch": {
         "host": "192.168.1.10",
         "port": 5000,
@@ -99,7 +101,7 @@ DEFAULTS: dict[str, Any] = {
     },
     "games": {
         # A games list app: phones open it, the Pi's own screen shows a QR code. "" = no button
-        "url": "https://teprice92.github.io/pour-decisions/",
+        "url": "https://pour-decisions-sepia.vercel.app/",
     },
     "system": {
         "update_remote": "origin",
@@ -132,6 +134,10 @@ def _migrate(cfg: dict) -> dict:
         p = ports[i] if i < len(ports) and isinstance(ports[i], dict) else {}
         fixed.append(_deep_merge(DEFAULTS["ports"][i], p))
     cfg["ports"] = fixed
+    if cfg["version"] < 2:      # Pour Decisions moved; an address someone typed in stays
+        if cfg["games"]["url"] == OLD_GAMES_URL:
+            cfg["games"]["url"] = DEFAULTS["games"]["url"]
+        cfg["version"] = 2
     return cfg
 
 

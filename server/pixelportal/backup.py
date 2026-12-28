@@ -19,7 +19,7 @@ from .config import DEFAULTS, _deep_merge, _migrate
 APP = "pixel-portal"
 FORMAT = 1
 SECRETS = [("tv", "key"), ("scaler", "password")]
-SKIP = {"version", "system"}
+SKIP = {"system"}
 MAX_IMAGE = 4 * 1024 * 1024
 IMAGE_NAME = re.compile(r"[0-9a-f]{12}\.(png|jpg|jpeg|webp|gif|svg)")
 
@@ -95,6 +95,7 @@ def read(backup: Any, current: dict) -> tuple[dict, dict[str, bytes]]:
 
     sections = {k: v for k, v in DEFAULTS.items() if k not in SKIP and k != "ports"}
     clean = _clean(raw, sections)
+    clean.setdefault("version", 1)      # _migrate brings older settings up to date
     clean["ports"] = [_clean(p, DEFAULTS["ports"][0]) for p in ports]
     for port in clean["ports"]:
         if port.get("image") not in images:

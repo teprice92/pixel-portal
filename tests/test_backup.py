@@ -77,7 +77,7 @@ def test_games_link_follows_the_console(quiet):
         for console, end in (("ps2", "#games=ps2"), ("gamecube", "#games=gc"), ("xbox360", "#games=x360"), ("other", "#games")):
             hub.active = 2
             hub.cfg.data["ports"][1]["console"] = console
-            assert quiet.get("/api/games").json()["url"].endswith("/pour-decisions/" + end)
+            assert quiet.get("/api/games").json()["url"]== "https://pour-decisions-sepia.vercel.app/" + end
             assert quiet.get("/api/state").json()["games"]["link"].endswith(end)
         hub.active = None
         assert hub.games_link().endswith("/#games")
@@ -85,6 +85,20 @@ def test_games_link_follows_the_console(quiet):
         assert hub.games_link() == "https://example.com/"
     finally:
         hub.active = was
+
+
+def test_old_games_address_moves_once(tmp_path):
+    from pixelportal.config import OLD_GAMES_URL, Config
+    path = tmp_path / "config.json"
+    def load(cfg):
+        path.write_text(json.dumps(cfg))
+        return Config(path).data
+    new = "https://pour-decisions-sepia.vercel.app/"
+    assert load({"version": 1, "games": {"url": OLD_GAMES_URL}})["games"]["url"] == new
+    assert load({"version": 1})["games"]["url"] == new
+    assert load({"version": 1, "games": {"url": ""}})["games"]["url"] == ""
+    assert load({"version": 1, "games": {"url": "https://example.com/"}})["games"]["url"] == "https://example.com/"
+    assert load({"version": 2, "games": {"url": OLD_GAMES_URL}})["games"]["url"] == OLD_GAMES_URL   # chosen since
 
 
 def test_games_link(quiet):
