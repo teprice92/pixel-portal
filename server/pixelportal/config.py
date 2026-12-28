@@ -97,6 +97,10 @@ DEFAULTS: dict[str, Any] = {
         "badge_style": "theme",     # theme | classic | <pixel style> | smooth | photo | modern-card | modern-glass | modern-minimal
         "performance": "auto",      # auto (lite on a Raspberry Pi / low-memory device) | lite | full
     },
+    "games": {
+        # A games list app: phones open it, the Pi's own screen shows a QR code. "" = no button
+        "url": "https://teprice92.github.io/pour-decisions/",
+    },
     "system": {
         "update_remote": "origin",
         "update_branch": "main",
@@ -180,6 +184,13 @@ class Config:
                 port[k] = v
         self.save()
         return port
+
+    def replace(self, data: dict) -> None:
+        """Use a restored backup. The settings it replaces are kept next to it."""
+        if self.path.exists():
+            self.path.with_suffix(".before-restore.json").write_bytes(self.path.read_bytes())
+        self.data = data
+        self.save()
 
     def reset(self) -> None:
         self.data = copy.deepcopy(DEFAULTS)

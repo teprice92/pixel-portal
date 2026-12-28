@@ -12,6 +12,7 @@ self-update must work **with no internet**.
   - `tesmart.py` switch protocol (`AA BB 03 <cmd> <val> EE`), `govee.py` LAN UDP + segment packets,
     `lights.py` light planning (whole strips + RGBIC segments), `alexa.py` SSDP/WeMo emulation,
     `system.py` git self-update / restart / reboot / exit to desktop, `audio.py` Pi volume (wpctl/amixer), `netinfo.py` phone URL + QR (segno), `power.py` GPIO power button + backlight (boot-loop guards), `safety.py` crash counter → safe mode,
+    `backup.py` settings backup file (no TV key / upscaler password; restore checks every field),
     `switchcheck.py` why-won't-the-switch-answer check behind the Test button,
     `tv.py` LG webOS TV: find, pair, Wake-on-LAN + change input after a console pick (`BRANDS` for more makes),
     `scaler.py` upscalers: Morph 4K (HTTP) / RetroTINK 4K (USB serial), preset per console + remote (`KINDS` for more),

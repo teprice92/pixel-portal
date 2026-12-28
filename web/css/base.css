@@ -223,6 +223,7 @@ html[data-overlay="grid"] #overlay::before {
   background: var(--panel); color: var(--fg); font-size: 17px; display: inline-flex; align-items: center;
   justify-content: center; gap: 8px; transition: transform .1s, background .2s;
 }
+a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 .btn[hidden] { display: none; }
 .btn:active, .seg button:active { transform: scale(.95); }
 .btn.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }

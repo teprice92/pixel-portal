@@ -10,6 +10,23 @@ import { api, confirmDialog, debounce, field, h, sheet, stepper, toast, toggle }
 const SWATCHES = ["#ff2a2a", "#ff6a00", "#ffc400", "#a6ff00", "#00e676", "#00e5ff", "#1e6bff",
   "#7b2fff", "#ff3df0", "#ff3d7f", "#ffffff", "#ffb36b"];
 
+// ---------------------------------------------------------------- games list app
+// Its lists live in the browser of the phone it's used on, and the kiosk has no way back from another
+// site: so phones open it, and the Pi's screen shows a code to scan.
+export function openGames() {
+  const { url } = app.state.games;
+  if (!ON_PI) { window.open(url, "_blank", "noopener"); return; }
+  const box = h("div", { class: "phone-link" }, h("span", { class: "hint" }, "Loading…"));
+  sheet({ title: "Pick a game", small: true }).body.append(box);
+  api("/api/games").then((g) => {
+    const qr = h("div", { class: "qr", "aria-label": `QR code for ${g.url}` });
+    if (g.qr) qr.innerHTML = g.qr;   // SVG made on the Pi
+    box.replaceChildren(g.qr ? qr : "", h("div", { class: "phone-text" },
+      h("p", {}, "Scan with your phone's camera to open your games list."),
+      h("p", { class: "hint" }, g.url.replace(/^https?:\/\//, ""))));
+  }).catch((e) => box.replaceChildren(h("span", { class: "hint" }, e.message)));
+}
+
 // ---------------------------------------------------------------- themes
 export function openThemes() {
   const original = app.state.ui.theme;
@@ -390,6 +407,8 @@ const PAGES = {
         h("span", { class: "hint" }, "0 = never. Only on the Pi's own screen, not on phones.")),
       field("Badge style", badgePicker(ui.badge_style || "theme")),
       field("Grid columns", stepper(ui.columns, { min: 2, max: 4, step: 1 }, debounce((v) => put("ui", { columns: v })))),
+      field("Games app", textField(app.state.games.url, { title: "Web address", max: 300, lower: true }, (v) => put("games", { url: v })),
+        h("span", { class: "hint" }, "Opened by the Games button. Empty = no button.")),
       field("Effects", choice([["auto", "Auto"], ["lite", "Lite"], ["full", "Full"]], ui.performance || "auto",
         (v) => put("ui", { performance: v })),
         h("span", { class: "hint" }, "Lite turns off blur, moving backgrounds and particles so a Raspberry Pi stays snappy. ",
@@ -447,6 +466,7 @@ const PAGES = {
       ...(ON_PI ? [field("Desktop", action("Exit to desktop", "", "Exit to the desktop?",
         "Lights, Alexa and phones keep working. To come back, double-tap the Pixel Portal icon on the desktop, or restart the Pi.",
         "/api/system/desktop", "Exit"))] : []),
+      field("Backup", backupRow(msg)),
       ...powerFields(),
       field("Raspberry Pi", h("div", { class: "row" },
         action("⏻ Reboot Pi", "", "Reboot the Pi?", "The screen goes dark for about a minute while it restarts.", "/api/system/reboot", "Reboot"),
@@ -478,6 +498,27 @@ function piVolume() {
 }
 
 // ---------------------------------------------------------------- phone link + QR code
+function backupRow(msg) {
+  const about = "Names, casings, logos, lights and preferences. Not the TV pairing or the upscaler's password.";
+  if (ON_PI) return h("span", { class: "hint" }, `Open Pixel Portal on your phone or computer to save or restore a backup, so it isn't only on this Pi. ${about}`);
+  const file = h("input", { type: "file", accept: ".json,application/json", hidden: true });
+  file.addEventListener("change", async () => {
+    const f = file.files[0];
+    file.value = "";
+    if (!f) return;
+    let data;
+    try { data = JSON.parse(await f.text()); } catch { say(msg, "That isn't a Pixel Portal backup file.", true); return; }
+    const when = data?.saved ? ` from ${String(data.saved).slice(0, 16).replace("T", " ")}` : "";
+    if (!await confirmDialog("Restore this backup?", `Your settings are replaced by the backup${when}, and Pixel Portal restarts.`, { yes: "Restore" })) return;
+    try { const r = await api("/api/restore", { method: "POST", body: data }); say(msg, r.message); toast(r.message); }
+    catch (e) { say(msg, e.message, true); toast(e.message, true); }
+  });
+  return h("div", {}, h("div", { class: "row" },
+    h("a", { class: "btn", href: "/api/backup", download: "" }, "⬇ Save backup"),
+    h("button", { class: "btn", onclick: () => file.click() }, "Restore backup"), file),
+  h("p", { class: "hint" }, about));
+}
+
 function phoneLink() {
   const box = h("div", { class: "phone-link" }, h("span", { class: "hint" }, "Finding this hub's address…"));
   api("/api/network").then((n) => {

@@ -176,6 +176,15 @@ Renamed a console? Discover again. Tip: Alexa Routines give you custom phrases (
 
 Your settings live in `data/config.json` (not in git), so updates never overwrite them.
 
+### Backup
+Open Pixel Portal on your phone or computer, then *Settings → System → Backup*: **Save backup** downloads one file with
+your names, casings, logos, lights and preferences; **Restore backup** puts it back, also on a new SD card. The TV pairing
+and the upscaler's password aren't in the file: on a new card, connect the TV again and retype the password.
+
+## Games button
+Opens [Pour Decisions](https://github.com/teprice92/pour-decisions) on a phone; on the Pi's own screen it shows a QR code,
+because the lists are kept on the phone. Change or remove the address under *Settings → Display → Games app*.
+
 ## Volume
 *Settings → System → Pi volume* sets the Pi's own output volume and mute (whatever the TV or speaker
 hears). It works with PipeWire (Raspberry Pi OS Bookworm desktop) or plain ALSA.

@@ -13,10 +13,10 @@ import uuid
 from pathlib import Path
 
 from fastapi import Body, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import netinfo, safety, switchcheck, system
+from . import backup, netinfo, safety, switchcheck, system
 from .audio import Volume
 from .alexa import AlexaHub, VirtualDevice
 from .config import CONSOLES_DIR, NUM_PORTS, THEMES_DIR, UPLOADS_DIR, WEB_DIR, Config
@@ -133,6 +133,7 @@ class Hub:
             "tv": self.tv.state(),
             "scaler": self.scaler.state(),
             "ui": d["ui"],
+            "games": d["games"],
             "system": d["system"],
             "power": {**d["power"], "screen_on": self.screen_on, "button_found": bool(self.button.device),
                       "button_problem": self.button.problem,
@@ -524,7 +525,7 @@ async def upload(body: dict = Body(...)):
 # ---- settings ------------------------------------------------------------
 @app.put("/api/settings/{section}")
 async def update_settings(section: str, body: dict = Body(...)):
-    if section not in ("switch", "lights", "alexa", "ui", "system", "power", "tv", "scaler"):
+    if section not in ("switch", "lights", "alexa", "ui", "games", "system", "power", "tv", "scaler"):
         raise HTTPException(404)
     if section == "scaler":
         body.pop("serial", None)    # set by finding it
@@ -545,6 +546,13 @@ async def update_settings(section: str, body: dict = Body(...)):
         body = {k: v for k, v in body.items() if k in ("enabled", "input")}
         if "input" in body and body["input"] not in [i["id"] for i in hub.cfg.data["tv"]["inputs"]]:
             raise HTTPException(400, "That TV has no such input")
+    if section == "games" and "url" in body:
+        url = str(body["url"] or "").strip()
+        if url and "://" not in url:
+            url = "https://" + url
+        if url and not re.fullmatch(r"https?://[\w.-]+(:\d{1,5})?([/?#][^\s\"'<>]*)?", url[:300]):
+            raise HTTPException(400, "That isn't a web address.")
+        body["url"] = url[:300]
     if section == "power":
         if body.get("short_press", "screen") not in SHORT_PRESS or body.get("hold_action", "none") not in HOLD_ACTIONS:
             raise HTTPException(400, "bad power setting")
@@ -841,6 +849,12 @@ async def network():
                                    str(hub.cfg.data["switch"]["host"] or ""))
 
 
+@app.get("/api/games")
+async def games_link():
+    url = hub.cfg.data["games"]["url"]
+    return {"url": url, "qr": netinfo.qr_svg(url) if url else None}
+
+
 LOCAL = {"127.0.0.1", "::1"}
 
 
@@ -904,6 +918,30 @@ async def sys_shutdown():
     if result["ok"]:
         await hub.broadcast({"type": "restarting", "reason": "shutdown"})
     return result
+
+
+@app.get("/api/backup")
+async def get_backup():
+    data = await asyncio.to_thread(backup.make, hub.cfg.data, UPLOADS_DIR)
+    name = f"pixel-portal-backup-{data['saved'][:10]}.json"
+    return Response(json.dumps(data, indent=1), media_type="application/json",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
+
+
+@app.post("/api/restore")
+async def restore(body: dict = Body(...)):
+    try:
+        data, images = backup.read(body, hub.cfg.data)
+    except backup.BackupError as exc:
+        raise _err(exc, 400)
+    UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+    for name, blob in images.items():
+        (UPLOADS_DIR / name).write_bytes(blob)
+    hub.cfg.replace(data)
+    # everything (switch, lights, Alexa, TV) starts again with the restored settings
+    await hub.broadcast({"type": "restarting", "reason": "restart"})
+    system.schedule_restart(1.0)
+    return {"ok": True, "message": "Restored. Restarting…"}
 
 
 @app.post("/api/system/factory-reset")
