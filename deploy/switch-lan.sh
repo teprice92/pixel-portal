@@ -31,7 +31,7 @@ SWITCH="${SWITCH:-192.168.1.10}"
 
 # Everything else needs another connection. Don't cut off a Pi that's only on Ethernet.
 HOME_IF=$(ip -4 route show default | awk -v e="$ETH" '{for (i=1;i<NF;i++) if ($i=="dev" && $(i+1)!=e) {print $(i+1); exit}}')
-[[ -n "$HOME_IF" ]] || { echo "The Pi isn't on Wi-Fi yet. Connect it to Wi-Fi first (network icon at the top right of the desktop), then run this again."; exit 1; }
+[[ -n "$HOME_IF" ]] || { echo "The Pi isn't on Wi-Fi yet. Connect it to Wi-Fi first (Settings → Wi-Fi in Pixel Portal), then run this again."; exit 1; }
 
 # An address for the Pi next to the switch's that nothing at home is using
 NET="${SWITCH%.*}"; MINE=""

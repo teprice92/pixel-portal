@@ -390,6 +390,12 @@ html[data-overlay="grid"] #overlay::before {
   .dock { flex-wrap: wrap; }
   .field { grid-template-columns: 1fr; }
   .input { min-width: 0; width: 100%; }
+  .kbd { grid-template-columns: minmax(0, 1fr); padding: 8px 4px; }
+  .kbd .preview { flex-wrap: wrap; }
+  .kbd .preview > b { flex-basis: 100%; }
+  .kbd .preview .btn { padding: 0 12px; }
+  .kbd .krow { gap: 4px; }
+  .kbd .krow button { min-width: 0; padding: 0; }
 }
 
 /* ---------- lite mode (Settings → Display → Effects; Auto = on a Raspberry Pi) ----------
@@ -412,8 +418,10 @@ html[data-lite="true"] .tile .art * { filter: none; }
 .remote .btn { min-height: 72px; padding: 0 6px; }
 .rk-up { grid-area: 1 / 2; } .rk-left { grid-area: 2 / 1; } .rk-ok { grid-area: 2 / 2; } .rk-right { grid-area: 2 / 3; } .rk-down { grid-area: 3 / 2; }
 .rk-menu { grid-area: 3 / 1; } .rk-back { grid-area: 3 / 3; }
-.pick-row { flex-wrap: wrap; } .pick-row .btn { min-width: 60px; }
-.preset-row { width: 100%; min-height: 64px; text-align: left; background: none; color: inherit; font: inherit; }
+.pick-row { display: flex; gap: 10px; flex-wrap: wrap; } .pick-row .btn { min-width: 60px; }
+.preset-row { width: 100%; min-height: 64px; text-align: left; background: none; color: inherit; font: inherit;
+  border: 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent); }
+.preset-row:disabled { opacity: .5; }
 .phone-link { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
 /* black on white whatever the theme: phone cameras need the contrast */
 .phone-link .qr { width: 168px; height: 168px; flex: none; padding: 8px; background: #fff; border-radius: 12px; }

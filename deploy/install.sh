@@ -86,6 +86,17 @@ echo "$APP_USER ALL=(root) NOPASSWD: /usr/bin/systemctl reboot, /usr/bin/systemc
 sudo visudo -cf "$TMP" >/dev/null && sudo install -m 0440 "$TMP" "$SUDOERS"
 rm -f "$TMP"
 
+say "Allow the app to join Wi-Fi networks (Settings → Wi-Fi)"
+if [[ -d /etc/polkit-1/rules.d ]] || sudo test -d /etc/polkit-1/rules.d; then
+  sudo tee /etc/polkit-1/rules.d/50-pixelportal-wifi.rules >/dev/null <<EOF
+polkit.addRule(function(action, subject) {
+  if (subject.user == "$APP_USER" && ["network-control", "enable-disable-wifi", "wifi.scan", "settings.modify.system"]
+      .some(function(a) { return action.id == "org.freedesktop.NetworkManager." + a; })) return polkit.Result.YES;
+});
+EOF
+  sudo chmod 644 /etc/polkit-1/rules.d/50-pixelportal-wifi.rules
+fi
+
 say "Kiosk browser on login"
 chmod +x "$APP_DIR/deploy/kiosk.sh"
 KIOSK_LINE="$APP_DIR/deploy/kiosk.sh &"

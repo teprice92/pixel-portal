@@ -3,6 +3,7 @@ import { LOW_END, app, applyTheme, badgeStyle, portBadge, portColor } from "./ap
 import { MODERN, badgeEl } from "./badges.js";
 import { textField } from "./keyboard.js";
 import { scalerFields, scalerPage } from "./scaler.js";
+import { wifiPage } from "./wifi.js";
 import { themeSound } from "./sounds.js";
 import { api, confirmDialog, debounce, field, h, sheet, stepper, toast, toggle } from "./ui.js";
 
@@ -158,7 +159,7 @@ export function openEditor(index) {
 
 // ---------------------------------------------------------------- settings
 export function openSettings(start = "switch") {
-  const tabs = { switch: "Switch", tv: "TV", scaler: "Upscaler", lights: "Lights", alexa: "Alexa", display: "Display", system: "System" };
+  const tabs = { switch: "Switch", tv: "TV", scaler: "Upscaler", lights: "Lights", alexa: "Alexa", display: "Display", wifi: "Wi-Fi", system: "System" };
   let current = start;
   const tabBar = h("div", { class: "tabs" });
   const s = sheet({ title: "Settings", tabs: tabBar, onClose: () => document.removeEventListener("pp-state", onState) });
@@ -269,6 +270,7 @@ const PAGES = {
   },
 
   scaler: () => scalerPage(put),
+  wifi: () => wifiPage(),
 
   lights() {
     const L = app.state.lights;

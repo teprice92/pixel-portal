@@ -156,3 +156,13 @@ def test_upscaler(client):
     # someone presses the switch's own button: the app follows
     hub.fake_switch.active = 6
     assert until(lambda: client.get("/api/state").json()["active"] == 6)
+
+
+def test_wifi_only_on_the_pi(client):
+    assert client.get("/api/wifi").status_code == 403       # the test client isn't 127.0.0.1
+    assert client.post("/api/wifi/join", json={"ssid": "Arcade"}).status_code == 403
+    from fastapi.testclient import TestClient
+    here = TestClient(client.app, client=("127.0.0.1", 5000))
+    assert here.get("/api/wifi").json()["current"] == "Arcade"
+    r = here.post("/api/wifi/join", json={"ssid": "Upstairs", "password": "nope-nope"}).json()
+    assert not r["ok"] and r["password"]

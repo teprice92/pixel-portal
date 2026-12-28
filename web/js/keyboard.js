@@ -4,16 +4,19 @@
 import { h } from "./ui.js";
 
 const LAYOUTS = {
+  sym: ["1234567890", "@#$%&*-+=_", "!?\"':;,./\\", "()[]{}<>^~|`"],
   abc: ["1234567890", "QWERTYUIOP", "ASDFGHJKL'", "ZXCVBNM-.!"],
   num: ["123", "456", "789", ".0:"],
 };
 
-/** Opens the keyboard; resolves with the text, or null if cancelled. */
-export function editText({ value = "", title = "Type", max = 24, mode = "abc" } = {}) {
+/** Opens the keyboard; resolves with the text, or null if cancelled.
+ *  lower: start in small letters. */
+export function editText({ value = "", title = "Type", max = 24, mode = "abc", lower: startLower = false } = {}) {
   return new Promise((resolve) => {
     let text = String(value ?? "");
     let shift = false;
-    let lower = false;
+    let lower = startLower;
+    let symbols = false;
     const preview = h("div", { class: "input focus" });
     const render = () => {
       preview.textContent = text;
@@ -29,16 +32,17 @@ export function editText({ value = "", title = "Type", max = 24, mode = "abc" } 
 
     const rows = h("div", { style: { display: "grid", gap: "8px" } });
     const draw = () => {
-      rows.replaceChildren(...LAYOUTS[mode].map((r) => h("div", { class: "krow" },
+      rows.replaceChildren(...LAYOUTS[symbols ? "sym" : mode].map((r) => h("div", { class: "krow" },
         [...r].map((ch) => h("button", { onpointerdown: (e) => { e.preventDefault(); type(ch); } },
           lower && !shift ? ch.toLowerCase() : ch)))));
       const bottom = h("div", { class: "krow" });
       if (mode === "abc") {
-        bottom.append(
+        bottom.append(h("button", { class: "wide", onpointerdown: (e) => { e.preventDefault(); symbols = !symbols; draw(); } }, symbols ? "ABC" : "#+="));
+        if (!symbols) bottom.append(
           h("button", { class: `wide${lower ? "" : " go"}`, onpointerdown: (e) => { e.preventDefault(); lower = !lower; draw(); } }, lower ? "abc" : "ABC"),
           h("button", { class: "wide", onpointerdown: (e) => { e.preventDefault(); shift = !shift; draw(); } }, shift ? "⇧ on" : "⇧"),
-          h("button", { class: "xwide", onpointerdown: (e) => { e.preventDefault(); type(" "); } }, "space"),
         );
+        bottom.append(h("button", { class: "xwide", onpointerdown: (e) => { e.preventDefault(); type(" "); } }, "space"));
       }
       bottom.append(
         h("button", { class: "wide", onpointerdown: (e) => { e.preventDefault(); text = text.slice(0, -1); render(); } }, "⌫"),

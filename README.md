@@ -89,13 +89,18 @@ sudo systemctl restart pixelportal
 bash deploy/uninstall.sh
 ```
 
-## 3. Network: reaching the HDMI switch
+## 3. Network
+**Wi-Fi:** *Settings → Wi-Fi* on the Pi's own screen lists the networks nearby; tap one and type its password. If it doesn't
+work, the Pi goes back to the network it was on. Phones can't change it. If it says it isn't allowed to, run
+`deploy/install.sh` again. Work or school networks that ask for a user name aren't supported.
+
+### Reaching the HDMI switch
 The TESmart ships as **192.168.1.10**, TCP port **5000**. Pick one:
 
 - **A. Switch on your home network.** If your router uses 192.168.1.x, plug the switch into it and you're done.
   If not, change the switch's IP with TESmart's LAN tool and enter the new IP in *Settings → Switch*.
 - **B. Private cable (closed network).** Plug the switch's LAN port straight into the Pi's Ethernet port and
-  keep the Pi on Wi-Fi for lights/Alexa/updates. Connect the Pi to Wi-Fi, then run `bash deploy/switch-lan.sh`.
+  keep the Pi on Wi-Fi for lights/Alexa/updates. Connect the Pi to Wi-Fi (above), then run `bash deploy/switch-lan.sh`.
   It sends only the switch's traffic over the cable, checks that the switch answers, and stays set after a reboot. It works
   even if your Wi-Fi is also 192.168.1.x. `bash deploy/switch-lan.sh off` undoes it.
 

@@ -23,11 +23,12 @@ from .config import CONSOLES_DIR, NUM_PORTS, THEMES_DIR, UPLOADS_DIR, WEB_DIR, C
 from .govee import GoveeLan
 from .govee import MAX_SEGMENTS
 from .lights import MODES, LightEngine, parse_target
-from .mocks import FakeLgTv, FakeMorph, FakeTesmartServer, FakeTink, MockGovee
+from .mocks import FakeLgTv, FakeMorph, FakeNmcli, FakeTesmartServer, FakeTink, MockGovee
 from .power import Backlight, Button
 from .scaler import BUTTONS, CLEAN, KINDS, RetroTink, ScalerControl, ScalerError, clean_host
 from .tesmart import TesmartSwitch
 from .tv import TvControl, TvError
+from .wifi import Wifi, WifiError
 
 log = logging.getLogger("pixelportal")
 MOCK = os.environ.get("PIXELPORTAL_MOCK") == "1"
@@ -77,6 +78,10 @@ class Hub:
         self.fake_switch: FakeTesmartServer | None = None
         self.scaler = ScalerControl(lambda: self.cfg.data["scaler"], self.scaler_said)
         self.switch_input: int | None = None    # what the switch last said; self.active can be a console that isn't on it
+        self.wifi = Wifi()
+        self.fake_nmcli = FakeNmcli() if MOCK else None
+        if self.fake_nmcli:
+            self.wifi._exec = self.fake_nmcli.exec
         self.fake_tv: FakeLgTv | None = None
         self.fake_morph: FakeMorph | None = None
         self.fake_tink: FakeTink | None = None
@@ -815,6 +820,46 @@ async def network():
     """Addresses + QR code for opening the hub from a phone."""
     return await asyncio.to_thread(netinfo.info, int(os.environ.get("PIXELPORTAL_PORT", "8080")),
                                    str(hub.cfg.data["switch"]["host"] or ""))
+
+
+LOCAL = {"127.0.0.1", "::1"}
+
+
+async def _wifi(request: Request, job) -> dict:
+    """Only for the Pi's own screen: a phone would cut itself off halfway, and nobody else on the network
+    should be able to move the Pi to another one."""
+    if not request.client or request.client.host not in LOCAL:
+        raise HTTPException(403, "Change the Wi-Fi on the Pi's own screen.")
+    hub.touch()
+    try:
+        r = await job()
+    except WifiError as exc:
+        return {"ok": False, "message": str(exc), "password": exc.password}
+    return r if isinstance(r, dict) else {"ok": True, "message": r}
+
+
+@app.get("/api/wifi")
+async def wifi_look(request: Request):
+    r = await _wifi(request, lambda: hub.wifi.look())
+    if "networks" not in r:
+        raise HTTPException(502, r["message"])
+    return r
+
+
+@app.post("/api/wifi/on")
+async def wifi_on(request: Request):
+    return await _wifi(request, lambda: hub.wifi.turn_on())
+
+
+@app.post("/api/wifi/join")
+async def wifi_join(request: Request, body: dict = Body(...)):
+    """{"ssid", "password"?, "hidden"?}"""
+    return await _wifi(request, lambda: hub.wifi.join(body.get("ssid"), body.get("password"), bool(body.get("hidden"))))
+
+
+@app.post("/api/wifi/forget")
+async def wifi_forget(request: Request, body: dict = Body(...)):
+    return await _wifi(request, lambda: hub.wifi.forget(body.get("ssid")))
 
 
 @app.post("/api/system/reboot")

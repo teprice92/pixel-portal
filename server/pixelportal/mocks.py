@@ -408,3 +408,66 @@ class FakeTink:
         if not out:
             time.sleep(0.01)
         return out
+
+
+class FakeNmcli:
+    """Stands in for the nmcli program: a few networks nearby, and saved ones in memory."""
+
+    def __init__(self) -> None:
+        self.on, self.allowed = True, True
+        self.air = [("Arcade", 82, "WPA2", "insert-coin"), ("Arcade", 45, "WPA2", "insert-coin"), ("Café: Free\\Wi-Fi", 61, "", None),
+                    ("Upstairs", 38, "WPA1 WPA2", "p@ss w0rd!#"), ("Office", 55, "WPA2 802.1X", "x")]
+        self.saved = {"00000000-0000-4000-8000-000000000001": {"ssid": "Arcade", "psk": "insert-coin", "auto": "yes"}}
+        self.active: str | None = "00000000-0000-4000-8000-000000000001"
+        self.calls: list[list[str]] = []
+
+    async def exec(self, cmd: list[str], stdin: str, timeout: float) -> tuple[int, str, str]:
+        self.calls.append(cmd)
+        await asyncio.sleep(0.02)
+        if not self.allowed and cmd[0] != "sudo" and ("add" in cmd or "up" in cmd):
+            return 1, "", "Error: Failed to add connection: Insufficient privileges"
+        a = cmd[cmd.index("nmcli") + 1:]
+
+        def esc(s: str) -> str:
+            return s.replace("\\", "\\\\").replace(":", "\\:")
+
+        def after(key: str) -> str:
+            return a[a.index(key) + 1]
+        if a[:2] == ["radio", "wifi"]:
+            self.on = self.on or a[-1] == "on"
+            return 0, "enabled\n" if self.on else "disabled\n", ""
+        if a[-1] == "device":
+            return 0, f"eth0:ethernet:connected\nwlan0:wifi:{'connected' if self.active else 'disconnected'}\nlo:loopback:unmanaged\n", ""
+        if "wifi" in a and "list" in a:
+            return 0, "".join(f" :{esc(s)}:{q}:{sec}\n" for s, q, sec, _ in self.air) + " ::30:WPA2\n", ""
+        if "GENERAL.STATE" in a:
+            return 0, "30 (disconnected)\n", ""
+        if a[-2:] == ["connection", "show"]:
+            return 0, "9f0d9f0d-0000-4000-8000-00000000000e:802-3-ethernet:yes\n" + "".join(
+                f"{u}:802-11-wireless:{'yes' if u == self.active else 'no'}\n" for u in self.saved), ""
+        if "add" in a:
+            self.saved[after("connection.uuid")] = {"ssid": after("ssid"), "psk": None, "auto": "no"}
+            return 0, "", ""
+        con = self.saved.get(after("uuid"))
+        if con is None:
+            return 10, "", "Error: unknown connection"
+        if "edit" in a:
+            con["psk"] = stdin.split("\n")[0].removeprefix("set 802-11-wireless-security.psk ")
+        elif "modify" in a:
+            con["auto"] = a[-1]
+        elif "delete" in a:
+            del self.saved[after("uuid")]
+            if self.active == after("uuid"):
+                self.active = None
+        elif "show" in a:
+            return 0, (con["ssid"] if "802-11-wireless.ssid" in a else con["psk"] or "") + "\n", ""
+        elif "up" in a:
+            self.active = None
+            await asyncio.sleep(0.3)
+            real = next((n for n in self.air if n[0] == con["ssid"]), None)
+            if real is None:
+                return 4, "", "Error: Connection activation failed: The Wi-Fi network could not be found"
+            if real[3] != con["psk"]:
+                return 4, "", "Error: Connection activation failed: Secrets were required, but not provided"
+            self.active = after("uuid")
+        return 0, "", ""
