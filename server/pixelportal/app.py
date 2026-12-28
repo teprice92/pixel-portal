@@ -40,6 +40,13 @@ HOLD_ACTIONS = ("shutdown", "reboot", "none")
 PERFORMANCE = ("auto", "lite", "full")
 
 
+def load_casings() -> list[dict]:
+    try:
+        return json.loads((CONSOLES_DIR / "casings.json").read_text(encoding="utf-8"))["casings"]
+    except (OSError, ValueError, KeyError):
+        return []
+
+
 def load_consoles() -> list[dict]:
     try:
         return json.loads((CONSOLES_DIR / "consoles.json").read_text(encoding="utf-8"))["consoles"]
@@ -69,6 +76,7 @@ class Hub:
     def __init__(self) -> None:
         self.cfg = Config()
         self.consoles = {c["id"]: c for c in load_consoles()}
+        self.casings = {c["id"]: c for c in load_casings()}
         sw = self.cfg.data["switch"]
         self.switch = TesmartSwitch(sw["host"], sw["port"], sw["response_zero_based"])
         self.govee = MockGovee() if MOCK else GoveeLan()
@@ -459,6 +467,8 @@ async def update_port(index: int, body: dict = Body(...)):
         clean["name"] = str(body["name"])[:24].strip() or f"Input {index}"
     if "console" in body:
         clean["console"] = body["console"] if body["console"] in hub.consoles or body["console"] is None else None
+    if "casing" in body:
+        clean["casing"] = body["casing"] if body["casing"] in hub.casings else None
     if "image" in body:
         img = body["image"]
         clean["image"] = img if img is None or (UPLOADS_DIR / str(img)).exists() else None
@@ -755,6 +765,11 @@ async def lights_debug():
 @app.get("/api/themes")
 async def themes():
     return load_themes()
+
+
+@app.get("/api/casings")
+async def casings():
+    return list(hub.casings.values())
 
 
 @app.get("/api/consoles")

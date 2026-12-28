@@ -11,7 +11,7 @@
 // A theme picks its default with "badges"; Settings → Display → Badge style can override it.
 // Modern badges use the theme's fonts, so they always match and stay sharp at any size.
 
-const PICTURES = ["smooth", "photo"];   // shown bigger, and never with hard pixels
+export const PICTURES = ["smooth", "photo"];   // shown bigger, and never with hard pixels
 export const MODERN = ["modern-card", "modern-glass", "modern-minimal"];
 
 // Original, generic line icons (24×24, stroke = currentColor).
@@ -47,7 +47,7 @@ export function resolveStyle(engine, uiOverride, themeId) {
  * Build the badge element for a console.
  * @param {object} c console from consoles.json (id, name, short, icon, year, color)
  */
-export function badgeEl(engine, c, { style, themeId, color } = {}) {
+export function badgeEl(engine, c, { style, themeId, color, casing } = {}) {
   if (MODERN.includes(style)) {
     const el = document.createElement("span");
     el.className = `mbadge ${style}`;
@@ -65,6 +65,6 @@ export function badgeEl(engine, c, { style, themeId, color } = {}) {
   img.alt = "";
   img.draggable = false;
   if (PICTURES.includes(style)) img.className = "picture";
-  img.src = engine.badgeUrl(c.id, themeId, style);
+  img.src = engine.badgeUrl(c.id, themeId, style, casing);
   return img;
 }

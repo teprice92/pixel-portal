@@ -11,6 +11,7 @@ import { enableDragScroll } from "./drag-scroll.js";
 export const app = {
   state: null,
   consoles: new Map(),
+  casings: [],
   engine: new ThemeEngine(),
   logo: "",
 };
@@ -27,7 +28,7 @@ export function badgeStyle(themeId) {
 /** Badge element for a port: the user's uploaded logo, else the console badge in the active style. */
 export function portBadge(port) {
   if (port.image) return h("img", { src: `/uploads/${port.image}`, alt: "", draggable: "false" });
-  return badgeEl(app.engine, consoleOf(port), { style: badgeStyle(), color: port.color || undefined });
+  return badgeEl(app.engine, consoleOf(port), { style: badgeStyle(), color: port.color || undefined, casing: port.casing });
 }
 export function portColor(port) {
   return port.color || app.consoles.get(port.console)?.color || "var(--accent)";
@@ -311,6 +312,7 @@ async function boot() {
   $(".logo-slot").outerHTML = app.logo;
   const consoles = await api("/api/consoles");
   consoles.forEach((c) => app.consoles.set(c.id, c));
+  app.casings = await api("/api/casings").catch(() => []);
   await app.engine.load();
   wireDock();
   connect();

@@ -79,7 +79,9 @@ optional CRT scanlines and glow). New style: add an entry to `STYLES`, run `pyth
 
 Modern badges (`web/js/badges.js`) show the console's `short` label and `icon` from `consoles/consoles.json`, colored
 with the console color. `smooth` badges are drawn by `tools/make_smooth_badges.py`; `photo` badges are made from photos by
-`tools/make_photo_badges.py`, with sources and licenses in `consoles/badges/photo/CREDITS.md`. Users can override any theme in *Settings → Display → Badge style*.
+`tools/make_photo_badges.py`, with sources and licenses in `consoles/badges/photo/CREDITS.md`. Both come in every
+**casing** of `consoles/casings.json` (picked per input): add one there, then run `tools/make_smooth_badges.py` and
+`tools/make_photo_badges.py --casings`. Users can override any theme in *Settings → Display → Badge style*.
 
 ## theme.css
 Loaded only while the theme (or a theme that extends it) is active, so use plain selectors.

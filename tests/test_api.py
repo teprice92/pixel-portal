@@ -179,3 +179,9 @@ def test_input_turned_off(client):
     for i in range(2, 9):
         client.put(f"/api/ports/{i}", json={"hidden": False})
     assert client.post("/api/select/7").status_code == 200
+
+
+def test_casing(client):
+    assert "ocean" in [c["id"] for c in client.get("/api/casings").json()]
+    assert client.put("/api/ports/6", json={"casing": "ocean"}).json()["casing"] == "ocean"
+    assert client.put("/api/ports/6", json={"casing": "../x"}).json()["casing"] is None

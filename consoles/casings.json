@@ -1,0 +1,18 @@
+{
+  "_doc": "Casing choices for the smooth and photo badges. color = plastic color, clear = see-through. After a change run tools/make_smooth_badges.py and tools/make_photo_badges.py --casings.",
+  "casings": [
+    { "id": "clear", "name": "Clear", "color": "#dfe9ef", "clear": true },
+    { "id": "smoke", "name": "Skeleton smoke", "color": "#5b5f6a", "clear": true },
+    { "id": "ocean", "name": "Ocean blue", "color": "#1c66d8", "clear": true },
+    { "id": "ice", "name": "Ice blue", "color": "#7fd0f2", "clear": true },
+    { "id": "jungle", "name": "Jungle green", "color": "#1f9d55", "clear": true },
+    { "id": "fire", "name": "Fire orange", "color": "#f2691f", "clear": true },
+    { "id": "red", "name": "Clear red", "color": "#d62a40", "clear": true },
+    { "id": "grape", "name": "Grape purple", "color": "#7a42cc", "clear": true },
+    { "id": "white", "name": "White", "color": "#eceef2", "clear": false },
+    { "id": "black", "name": "Black", "color": "#34343c", "clear": false },
+    { "id": "silver", "name": "Silver", "color": "#a9afba", "clear": false },
+    { "id": "gold", "name": "Gold", "color": "#cfa23c", "clear": false },
+    { "id": "pink", "name": "Pink", "color": "#f08ab6", "clear": false }
+  ]
+}

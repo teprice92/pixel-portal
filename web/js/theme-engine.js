@@ -198,13 +198,15 @@ export class ThemeEngine {
   }
 
   /** URL of a console badge in a theme's style (theme files > style set > classic). */
-  badgeUrl(consoleId, themeId, style) {
+  badgeUrl(consoleId, themeId, style, casing) {
     const t = themeId ? this.get(themeId) : this.current;
     const s = style || t?.badges;
     if (t?.badgeFiles?.[consoleId] && s === t.badges) return `/themes/${t.id}/badges/${t.badgeFiles[consoleId]}`;
     // photos: a console without one ("other") uses its drawing
-    if (s === "photo" && this.styles.has(s) && consoleId !== "other") return `/consoles/badges/photo/${consoleId}.webp`;
-    if (s === "photo") return `/consoles/badges/smooth/${consoleId}.svg`;
+    if (s === "photo" || s === "smooth") {
+      const photo = s === "photo" && consoleId !== "other";
+      return `/consoles/badges/${photo ? "photo" : "smooth"}/${casing ? `casings/${casing}/` : ""}${consoleId}.${photo ? "webp" : "svg"}`;
+    }
     if (s && s !== "classic" && this.styles.has(s)) return `/consoles/badges/${s}/${consoleId}.svg`;
     return `/consoles/badges/${consoleId}.svg`;
   }

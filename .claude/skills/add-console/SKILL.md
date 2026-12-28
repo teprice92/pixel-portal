@@ -22,5 +22,6 @@ description: Add a console to Pixel Portal's badge catalog (new pixel-art badge 
 3. Run `.venv\Scripts\python tools/make_art.py` (also renders the console in every theme badge style) then `.venv\Scripts\python -m pytest -q`
    (a test checks every console has a badge).
 4. Add a drawing to `tools/make_smooth_badges.py` (a function named after the id, listed in `DRAW`) and run it. Add a photo with
-   `tools/make_photo_badges.py` (public domain or CC BY-SA only) and its line in `consoles/badges/photo/CREDITS.md`.
+   `tools/make_photo_badges.py` (public domain or CC BY-SA only) and its line in `consoles/badges/photo/CREDITS.md`, and add its
+   main face to `FACES` there (and to `DISC` if it plays discs), so see-through casings show the insides.
 5. Preview: open a tile's ✎ editor in the mock app and check the badge reads at small size.

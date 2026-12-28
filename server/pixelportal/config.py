@@ -46,6 +46,7 @@ DEFAULTS: dict[str, Any] = {
             "name": _DEFAULT_NAMES[i],
             "console": _DEFAULT_CONSOLES[i],
             "image": None,          # uploaded logo filename in data/uploads, overrides the badge
+            "casing": None,         # id from consoles/casings.json; None = the console's usual color
             "color": None,          # light/glow color; None = console's default color
             "lights": [],           # Govee device ids lighting this cube
             "hidden": False,

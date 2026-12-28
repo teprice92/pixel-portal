@@ -1,6 +1,6 @@
 // Pop-up screens: theme picker, console editor, settings (incl. system/update).
 import { LOW_END, app, applyTheme, badgeStyle, portBadge, portColor } from "./app.js";
-import { MODERN, badgeEl } from "./badges.js";
+import { MODERN, PICTURES, badgeEl } from "./badges.js";
 import { textField } from "./keyboard.js";
 import { scalerFields, scalerPage } from "./scaler.js";
 import { wifiPage } from "./wifi.js";
@@ -64,7 +64,7 @@ export function openEditor(index) {
   }
 
   const preview = h("span", { class: "art badge-preview" }, portBadge(port));
-  const refresh = () => { preview.replaceChildren(portBadge(port)); drawConsoles(); drawColors(); };
+  const refresh = () => { preview.replaceChildren(portBadge(port)); drawConsoles(); drawCasings(); drawColors(); };
 
   // name
   s.body.append(field("Name", textField(port.name, { title: "Console name", max: 24 }, (v) => { port.name = v || `Input ${index}`; }), preview));
@@ -79,6 +79,7 @@ export function openEditor(index) {
         port.name = c.name;
         s.body.querySelector(".input").textContent = c.name;
       }
+      if (port.console !== c.id) port.casing = null;
       port.console = c.id; port.image = null; refresh();
     },
   }, h("span", { class: "art pick-art" }, badgeEl(app.engine, c, { style: badgeStyle() })), c.name, c.year ? h("small", {}, c.year) : null)));
@@ -103,6 +104,24 @@ export function openEditor(index) {
         port.image ? h("button", { class: "btn", onclick: () => { port.image = null; refresh(); } }, "Use badge") : null,
         file),
       h("p", { class: "hint" }, "Uploading works best from a phone or computer: open this hub's address in a browser."))));
+
+  // casing: recolored and see-through shells, for the badge styles that show the console itself
+  const casings = h("div", { style: { width: "100%" } });
+  const drawCasings = () => {
+    const style = badgeStyle();
+    if (port.image || !PICTURES.includes(style)) {
+      casings.replaceChildren(h("p", { class: "hint" }, port.image ? "Not used with your own logo."
+        : "To see casings, set Settings → Display → Badge style to Smooth consoles or Console photos."));
+      return;
+    }
+    const c = app.consoles.get(port.console) || app.consoles.get("other");
+    casings.replaceChildren(h("div", { class: "pick-grid" }, ...[{ id: null, name: "Original" }, ...app.casings].map((k) => h("button", {
+      class: `pick${(port.casing || null) === k.id ? " on" : ""}`,
+      onclick: () => { port.casing = k.id; preview.replaceChildren(portBadge(port)); drawCasings(); },
+    }, h("span", { class: "art pick-art" }, badgeEl(app.engine, c, { style, casing: k.id })), k.name))));
+  };
+  drawCasings();
+  s.body.append(field("Casing", casings));
 
   // color
   const colors = h("div", { class: "swatches" });

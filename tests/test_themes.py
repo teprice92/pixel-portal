@@ -14,6 +14,16 @@ def test_every_theme_is_valid():
         assert not errors, f"{tid}: {errors}"
 
 
+def test_every_console_has_every_casing():
+    import json
+    root = Path(__file__).parents[1] / "consoles"
+    ids = [c["id"] for c in json.loads((root / "consoles.json").read_text(encoding="utf-8"))["consoles"]]
+    for k in json.loads((root / "casings.json").read_text(encoding="utf-8"))["casings"]:
+        for c in ids:
+            assert (root / "badges" / "smooth" / "casings" / k["id"] / f"{c}.svg").exists(), (k["id"], c)
+            assert c == "other" or (root / "badges" / "photo" / "casings" / k["id"] / f"{c}.webp").exists(), (k["id"], c)
+
+
 def test_every_console_has_a_badge():
     import json
     root = Path(__file__).parents[1]
