@@ -118,7 +118,7 @@ To double-check how your unit numbers inputs:
 
 ## 4. Lights (Govee)
 1. In the Govee Home app: each light → ⚙ → turn on **LAN Control**. Keep the lights on the same Wi-Fi as the Pi.
-2. Pixel Portal: *Settings → Lights → 🔍 Find lights*.
+2. Pixel Portal: *Settings → Lights → 🔍 Find lights*. The light controls show up on the main screen once one is found.
 3. Choose your setup:
    - **One strip per cube:** tap ✎ on each console tile and tick its strip. Use 💡 Blink to see which is which.
    - **One RGBIC strip around the whole stand (cheaper):** in *Settings → Lights*, set **Segments** on that strip

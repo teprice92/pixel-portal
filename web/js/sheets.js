@@ -146,14 +146,12 @@ export function openEditor(index) {
     h("button", { class: `swatch auto${!port.color ? " on" : ""}`, title: "Console default", onclick: () => { port.color = null; drawColors(); } }),
     ...SWATCHES.map((c) => h("button", { class: `swatch${port.color === c ? " on" : ""}`, style: { background: c }, onclick: () => { port.color = c; drawColors(); } })));
   drawColors();
-  s.body.append(field("Glow & light color", colors));
+  const devices = Object.entries(app.state.lights.devices);
+  s.body.append(field(devices.length ? "Glow & light color" : "Glow color", colors));
 
   // lights assignment
-  const devices = Object.entries(app.state.lights.devices);
   const lightBox = h("div", { style: { width: "100%" } });
-  if (!devices.length) {
-    lightBox.append(h("p", { class: "hint" }, "No Govee lights found yet — open Settings → Lights → Find lights."));
-  } else {
+  if (devices.length) {
     const owner = (target) => app.state.ports.findIndex((p, i) => i !== index - 1 && p.lights.includes(target));
     const toggleTarget = (t) => {
       port.lights = port.lights.includes(t) ? port.lights.filter((x) => x !== t) : [...port.lights, t];
@@ -187,7 +185,7 @@ export function openEditor(index) {
         h("button", { class: "btn", onclick: () => blink() }, "💡 Blink")));
     }
   }
-  s.body.append(field("Cube lights", lightBox));
+  if (devices.length) s.body.append(field("Cube lights", lightBox));
   s.body.append(...scalerFields(port));
   s.body.append(field("Use this input", toggle(!port.hidden, (v) => { port.hidden = !v; }),
     h("span", { class: "hint" }, "Off: it disappears from the main screen and Alexa. Turn it back on in Settings → Switch.")));
@@ -335,8 +333,14 @@ const PAGES = {
     const L = app.state.lights;
     const msg = msgLine();
     const list = h("div");
+    const options = h("div");      // only once there's a light to control
+    const howTo = h("p", { class: "hint" },
+      "Assign lights to cubes by tapping ✎ on a console tile. ",
+      "One strip per cube: leave Segments at 0. One RGBIC strip around the whole stand: set Segments to the number of ",
+      "segments the Govee app shows for it, then pick each cube's segments in its editor.");
     const drawList = () => {
       const devs = Object.entries(app.state.lights.devices);
+      options.hidden = howTo.hidden = !devs.length;
       list.replaceChildren(...(devs.length ? devs.map(([id, d]) => h("div", { class: "device-row", style: { flexWrap: "wrap" } },
         h("div", { class: "grow" }, d.name, h("small", {}, `${d.sku || "Govee"} · ${d.ip} · ${d.segments ? `${d.segments} segments` : "whole strip"}`)),
         textField(d.name, { title: "Light name", max: 24 }, (v) => api(`/api/lights/devices/${encodeURIComponent(id)}`, { method: "PUT", body: { name: v } })),
@@ -358,13 +362,15 @@ const PAGES = {
     const drawAmbient = (cur) => ambient.replaceChildren(...["#3a2a80", "#102040", "#401030", "#202020", "#ffffff", ...SWATCHES.slice(0, 8)]
       .map((c) => h("button", { class: `swatch${cur === c ? " on" : ""}`, style: { background: c }, onclick: () => { put("lights", { ambient: c }); drawAmbient(c); } })));
     drawAmbient(L.ambient);
-    return [
+    options.append(
       field("Lights on", toggle(L.enabled, (v) => put("lights", { enabled: v }))),
       field("Selected cube brightness", stepper(L.brightness, { min: 5, max: 100, step: 5, suffix: "%" }, debounce((v) => put("lights", { brightness: v })))),
       field("Other cubes (spotlight)", stepper(L.dim_brightness, { min: 1, max: 100, step: 5, suffix: "%" }, debounce((v) => put("lights", { dim_brightness: v })))),
       field("Other cubes color", ambient),
       field("Attract mode after", stepper(L.attract_minutes, { min: 0, max: 120, step: 5, suffix: " min" }, debounce((v) => put("lights", { attract_minutes: v }))),
-        h("span", { class: "hint" }, "0 = never. A rainbow chase runs across the cubes when nobody's playing.")),
+        h("span", { class: "hint" }, "0 = never. A rainbow chase runs across the cubes when nobody's playing.")));
+    return [
+      options,
       field("Govee lights", h("button", {
         class: "btn primary", onclick: async () => {
           say(msg, "Searching the network…");
@@ -376,10 +382,7 @@ const PAGES = {
         },
       }, "🔍 Find lights"), msg),
       list,
-      h("p", { class: "hint" },
-        "Assign lights to cubes by tapping ✎ on a console tile. ",
-        "One strip per cube: leave Segments at 0. One RGBIC strip around the whole stand: set Segments to the number of ",
-        "segments the Govee app shows for it, then pick each cube's segments in its editor."),
+      howTo,
     ];
   },
 

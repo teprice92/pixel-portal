@@ -70,12 +70,16 @@ function renderChrome() {
   $$("#lightModes button").forEach((b) => b.classList.toggle("on", s.lights.enabled && b.dataset.mode === s.lights.mode));
   $("#brightVal").textContent = `${s.lights.brightness}%`;
   $("#attractBtn").classList.toggle("on", s.attract);
+  // no lights found yet, or "Lights on" is off in Settings: nothing here for them to do.
+  // Lights that are only unplugged keep their controls.
+  const devCount = Object.keys(s.lights.devices).length;
+  const noLights = !devCount || !s.lights.enabled;
+  for (const el of ["#lightModes", "#dock-bright", "#attractBtn", "#pillLights"]) $(el).hidden = noLights;
   $("#gamesBtn").hidden = !s.games.url;
   $("#scalerBtn").hidden = s.scaler.kind === "none";
   const pill = (id, cls, title) => { const el = $(id); el.className = `pill ${cls}`; el.title = title; };
   pill("#pillSwitch", s.switch.online ? "ok" : "", s.switch.online ? `Switch online (${s.switch.host})` : `Switch offline: ${s.switch.error || "not connected"}`);
-  const devCount = Object.keys(s.lights.devices).length;
-  pill("#pillLights", !s.lights.enabled || !devCount ? "off" : "ok", devCount ? `${devCount} light strips` : "No lights set up yet");
+  pill("#pillLights", "ok", `${devCount} light strip${devCount === 1 ? "" : "s"}`);
   pill("#pillAlexa", !s.alexa.enabled ? "off" : s.alexa.running ? "ok" : "", s.alexa.running ? `Alexa devices: ${s.alexa.names.join(", ")}` : s.alexa.error || "Alexa off");
 }
 
