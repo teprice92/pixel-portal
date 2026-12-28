@@ -166,3 +166,16 @@ def test_wifi_only_on_the_pi(client):
     assert here.get("/api/wifi").json()["current"] == "Arcade"
     r = here.post("/api/wifi/join", json={"ssid": "Upstairs", "password": "nope-nope"}).json()
     assert not r["ok"] and r["password"]
+
+
+def test_input_turned_off(client):
+    client.post("/api/select/1")
+    assert client.put("/api/ports/7", json={"hidden": True}).json()["hidden"]
+    r = client.post("/api/select/7")
+    assert r.status_code == 400 and client.hub.fake_switch.active == 1
+    for i in (2, 3, 4, 5, 6, 8):
+        client.put(f"/api/ports/{i}", json={"hidden": True})
+    assert client.put("/api/ports/1", json={"hidden": True}).status_code == 400     # the last one stays
+    for i in range(2, 9):
+        client.put(f"/api/ports/{i}", json={"hidden": False})
+    assert client.post("/api/select/7").status_code == 200

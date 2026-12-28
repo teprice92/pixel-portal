@@ -104,6 +104,9 @@ The TESmart ships as **192.168.1.10**, TCP port **5000**. Pick one:
   It sends only the switch's traffic over the cable, checks that the switch answers, and stays set after a reboot. It works
   even if your Wi-Fi is also 192.168.1.x. `bash deploy/switch-lan.sh off` undoes it.
 
+**Not using all 8 inputs?** Turn the others off in *Settings → Switch → Inputs in use*. They leave the main screen and Alexa,
+and keep their settings for when you turn them back on. The switch's own buttons and remote can still pick them.
+
 Then *Settings → Switch → Test*. If it fails, the message says what's wrong. If it stopped answering
 (for example after the Pi lost power), press *Reset* below it; if that doesn't help, it asks you to turn the switch off for
 10 seconds and shows when it's connected again.

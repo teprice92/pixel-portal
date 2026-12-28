@@ -153,8 +153,8 @@ export function openEditor(index) {
   }
   s.body.append(field("Cube lights", lightBox));
   s.body.append(...scalerFields(port));
-  s.body.append(field("Hide this input", toggle(port.hidden, (v) => { port.hidden = v; }),
-    h("span", { class: "hint" }, "Hidden inputs disappear from the grid and Alexa.")));
+  s.body.append(field("Use this input", toggle(!port.hidden, (v) => { port.hidden = !v; }),
+    h("span", { class: "hint" }, "Off: it disappears from the main screen and Alexa. Turn it back on in Settings → Switch.")));
 }
 
 // ---------------------------------------------------------------- settings
@@ -178,6 +178,28 @@ const put = (section, body) => api(`/api/settings/${section}`, { method: "PUT", 
 
 function msgLine() { return h("div", { class: "msg" }); }
 function say(el, text, bad = false) { el.textContent = text; el.classList.toggle("bad", bad); }
+
+// One button per input. An input that's off isn't on the main screen or in Alexa, and can't be picked.
+function inputsInUse() {
+  const row = h("div", { class: "row pick-row" });
+  app.state.ports.forEach((p, i) => {
+    let on = !p.hidden;
+    const b = h("button", { class: "btn", onclick: async () => {
+      b.disabled = true;
+      try { await api(`/api/ports/${i + 1}`, { method: "PUT", body: { hidden: on } }); on = !on; } catch (e) { toast(e.message, true); }
+      b.disabled = false;
+      draw();
+    } });
+    const draw = () => {
+      b.classList.toggle("primary", on);
+      b.setAttribute("aria-pressed", String(on));
+      b.textContent = `${i + 1} ${p.name}: ${on ? "on" : "off"}`;
+    };
+    draw();
+    row.append(b);
+  });
+  return row;
+}
 
 // Reconnect to the switch. If only a power cycle will help, wait here and say when it's back.
 async function resetSwitch(btn, msg) {
@@ -205,6 +227,7 @@ const PAGES = {
     const msg = msgLine();
     const resetMsg = msgLine();
     return [
+      field("Inputs in use", inputsInUse(), h("span", { class: "hint" }, "Tap one to turn it off or on. Its name, badge and lights are kept.")),
       field("Switch IP address", textField(sw.host, { title: "Switch IP", mode: "num", max: 15 }, (v) => put("switch", { host: v }))),
       field("TCP port", textField(String(sw.port), { title: "TCP port", mode: "num", max: 5 }, (v) => put("switch", { port: Number(v) || 5000 }))),
       field("Test connection", h("button", {

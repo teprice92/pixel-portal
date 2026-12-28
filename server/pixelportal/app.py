@@ -183,6 +183,8 @@ class Hub:
         """`client` = the screen that asked (X-Client-Id); every other screen shows the toast."""
         if not 1 <= index <= NUM_PORTS:
             raise ValueError("bad port")
+        if self.cfg.data["ports"][index - 1]["hidden"]:
+            raise ValueError("That input is turned off. Turn it on in Settings → Switch.")
         self.touch()
         if not self.screen_on:
             await self.set_screen(True)
@@ -474,6 +476,8 @@ async def update_port(index: int, body: dict = Body(...)):
         clean["lights"] = list(dict.fromkeys(str(t) for t in body["lights"] if ok(t)))
     if "hidden" in body:
         clean["hidden"] = bool(body["hidden"])
+        if clean["hidden"] and all(p["hidden"] for i, p in enumerate(hub.cfg.data["ports"], start=1) if i != index):
+            raise HTTPException(400, "Keep at least one input on.")
     if "direct" in body:
         clean["direct"] = bool(body["direct"])
     if isinstance(body.get("scaler"), dict):
