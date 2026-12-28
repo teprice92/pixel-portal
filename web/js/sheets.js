@@ -10,6 +10,24 @@ import { api, confirmDialog, debounce, field, h, sheet, stepper, toast, toggle }
 const SWATCHES = ["#ff2a2a", "#ff6a00", "#ffc400", "#a6ff00", "#00e676", "#00e5ff", "#1e6bff",
   "#7b2fff", "#ff3df0", "#ff3d7f", "#ffffff", "#ffb36b"];
 
+// A QR code (SVG made on the Pi) that fills the screen when tapped, so a phone can read it from further away.
+function qrCode(svg, url) {
+  const small = h("button", { class: "qr", "aria-label": `QR code for ${url}. Tap to enlarge.` });
+  small.innerHTML = svg;
+  small.addEventListener("click", () => {
+    const code = h("span", { class: "qr-code" });
+    code.innerHTML = svg;
+    const big = h("button", { class: "qr-big", "aria-label": "Close the QR code" }, code,
+      h("span", { class: "qr-note" }, h("b", {}, url.replace(/^https?:\/\//, "").replace(/\/$/, "")), "Tap anywhere to close"));
+    const close = () => { big.remove(); removeEventListener("keydown", onKey, true); };
+    const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
+    big.addEventListener("click", close);
+    addEventListener("keydown", onKey, true);
+    document.body.append(big);
+  });
+  return h("div", { class: "qr-box" }, small, h("span", { class: "hint" }, "Tap to enlarge"));
+}
+
 // ---------------------------------------------------------------- games list app
 // Its lists live in the browser of the phone it's used on, and the kiosk has no way back from another
 // site: so phones open it, and the Pi's screen shows a code to scan.
@@ -19,9 +37,7 @@ export function openGames() {
   const box = h("div", { class: "phone-link" }, h("span", { class: "hint" }, "Loading…"));
   sheet({ title: "Pick a game", small: true }).body.append(box);
   api("/api/games").then((g) => {
-    const qr = h("div", { class: "qr", "aria-label": `QR code for ${g.url}` });
-    if (g.qr) qr.innerHTML = g.qr;   // SVG made on the Pi
-    box.replaceChildren(g.qr ? qr : "", h("div", { class: "phone-text" },
+    box.replaceChildren(g.qr ? qrCode(g.qr, g.url) : "", h("div", { class: "phone-text" },
       h("p", {}, "Scan with your phone's camera to open your games list."),
       h("p", { class: "hint" }, g.url.replace(/^https?:\/\//, ""))));
   }).catch((e) => box.replaceChildren(h("span", { class: "hint" }, e.message)));
@@ -530,10 +546,8 @@ function phoneLink() {
       return;
     }
     const others = [...n.urls.slice(1), n.local_name].filter((u) => u && u !== n.url);
-    const qr = h("div", { class: "qr", "aria-label": `QR code for ${n.url}` });
-    if (n.qr) qr.innerHTML = n.qr;   // SVG made on the Pi from our own URL
     box.replaceChildren(
-      n.qr ? qr : h("span", { class: "hint" }, "QR code needs the segno package: run deploy/install.sh again."),
+      n.qr ? qrCode(n.qr, n.url) : h("span", { class: "hint" }, "QR code needs the segno package: run deploy/install.sh again."),
       h("div", { class: "phone-text" },
         h("div", { class: "phone-url" }, n.url),
         h("p", { class: "hint" }, "Scan the code with your phone's camera, or type the address. Your phone must be on the same Wi-Fi."),

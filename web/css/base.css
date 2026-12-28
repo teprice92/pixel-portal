@@ -440,4 +440,14 @@ html[data-lite="true"] .tile .art * { filter: none; }
 .phone-link .qr { width: 168px; height: 168px; flex: none; padding: 8px; background: #fff; border-radius: 12px; }
 .phone-link .qr svg { display: block; width: 100%; height: 100%; }
 .phone-text { flex: 1; min-width: 200px; }
+.phone-link button.qr { border: 0; cursor: pointer; }
+.qr-box { flex: none; text-align: center; }
+.qr-box .hint { display: block; margin: 6px 0 0; }
+/* tapped: as big as the screen allows, black on white in every theme */
+.qr-big { position: fixed; inset: 0; z-index: 65; border: 0; padding: 12px; background: #fff; color: #000;
+  display: flex; flex-wrap: wrap; align-items: center; align-content: center; justify-content: center; gap: 12px 28px; }
+.qr-big .qr-code { width: min(100vh - 24px, 100vw - 24px); aspect-ratio: 1; flex: none; }
+.qr-big svg { display: block; width: 100%; height: 100%; }
+.qr-big .qr-note { max-width: 320px; font-size: 18px; display: grid; gap: 10px; }
+.qr-big b { font-size: 24px; word-break: break-all; }
 .phone-url { font-size: 1.35em; font-weight: 700; color: var(--accent); word-break: break-all; user-select: all; }
