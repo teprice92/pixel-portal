@@ -67,6 +67,23 @@ def trim(img: Image.Image) -> Image.Image:
     return img.crop((int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1))
 
 
+# Real photos of a special edition (casing, console), used instead of recoloring. Not remade by --casings.
+REAL = {("ocean", "ps2"), ("smoke", "xbox"), ("smoke", "dreamcast"), ("clear", "gamecube")}
+
+
+def finish(img: Image.Image) -> Image.Image:
+    """Shrink, and add a hairline light rim, so black consoles stand out on dark tiles."""
+    img.thumbnail(SIZE, Image.LANCZOS)
+    mask = Image.new("L", (img.width + 2 * PAD, img.height + 2 * PAD))
+    mask.paste(img.getchannel("A"), (PAD, PAD))
+    out = Image.new("RGBA", mask.size, (225, 230, 255, 0))
+    out.putalpha(mask.filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.GaussianBlur(.6)).point(lambda v: int(v * .6)))
+    top = Image.new("RGBA", mask.size)
+    top.paste(img, (PAD, PAD))
+    out.alpha_composite(top)
+    return out
+
+
 def cut(path: Path) -> Image.Image:
     img = Image.open(path).convert("RGBA")
     if img.getpixel((2, 2))[3] > 250:                       # white background, not a transparent one
@@ -76,16 +93,7 @@ def cut(path: Path) -> Image.Image:
     img = trim(img)
     if path.stem in HOLES:
         img = clear(img, [(int(x * img.width), int(y * img.height)) for x, y in HOLES[path.stem]], 22)
-    img.thumbnail(SIZE, Image.LANCZOS)
-    # a hairline light rim, so black consoles stand out on dark tiles
-    mask = Image.new("L", (img.width + 2 * PAD, img.height + 2 * PAD))
-    mask.paste(img.getchannel("A"), (PAD, PAD))
-    out = Image.new("RGBA", mask.size, (225, 230, 255, 0))
-    out.putalpha(mask.filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.GaussianBlur(.6)).point(lambda v: int(v * .6)))
-    top = Image.new("RGBA", mask.size)
-    top.paste(img, (PAD, PAD))
-    out.alpha_composite(top)
-    return out
+    return finish(img)
 
 
 def insides(disc: bool) -> Image.Image:
@@ -166,6 +174,8 @@ def casings() -> None:
         folder = OUT / "casings" / c["id"]
         folder.mkdir(parents=True, exist_ok=True)
         for p in photos:
+            if (c["id"], p.stem) in REAL:
+                continue
             recase(Image.open(p).convert("RGBA"), p.stem, c).save(folder / p.name, quality=76, method=5)
     print(f"wrote {len(photos)} photos in {len(CASINGS)} casings")
 

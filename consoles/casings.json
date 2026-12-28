@@ -3,7 +3,7 @@
   "casings": [
     { "id": "clear", "name": "Clear", "color": "#dfe9ef", "clear": true },
     { "id": "smoke", "name": "Skeleton smoke", "color": "#5b5f6a", "clear": true },
-    { "id": "ocean", "name": "Ocean blue", "color": "#1c66d8", "clear": true },
+    { "id": "ocean", "name": "Ocean blue", "color": "#1c57bd", "clear": true },
     { "id": "ice", "name": "Ice blue", "color": "#7fd0f2", "clear": true },
     { "id": "jungle", "name": "Jungle green", "color": "#1f9d55", "clear": true },
     { "id": "fire", "name": "Fire orange", "color": "#f2691f", "clear": true },
