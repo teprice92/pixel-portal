@@ -46,7 +46,7 @@ Govee strip; `GET /api/lights/debug` shows what each fake light is displaying.
   colors in `base.css`; add a token in `theme-engine.js` `tokens()` + `docs/THEMES.md`.
 - Touch targets ≥ 56px. Test at 1280×720 and at phone width (the UI also works on phones).
 - Don't ship company logos. Drawn console badges are original; users upload real logos themselves.
-  The `photo` badges show the real hardware, printed names included: public-domain or CC BY-SA photos only, each listed in `CREDITS.md`.
+  The `photo` badges show the real hardware, printed names included: public-domain or CC BY-SA photos, or AI-generated from them, each listed in `CREDITS.md`.
 - Light targets are strings: `"<deviceId>"` (whole strip) or `"<deviceId>#<segment>"`.
   The Govee segment `ptReal` packet is undocumented; keep it behind the per-device `segments` setting.
 - Run `python -m pytest -q` and `python tools/validate_themes.py` before committing.

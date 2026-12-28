@@ -2,8 +2,8 @@
 
 All photos are by Evan Amos, from Wikimedia Commons. Changes made here: background removed, trimmed, shrunk, thin light rim added.
 The copies in `casings/` are recolored, and the insides showing through are drawn: they are not photos of real special editions.
-Except these real consoles, photographed by this project's owner (cut out and brightened): `casings/ocean/ps2.webp`,
-`casings/smoke/xbox.webp`, `casings/smoke/dreamcast.webp`, `casings/clear/gamecube.webp`.
+Except `casings/ocean/ps2.webp`, `casings/smoke/xbox.webp`, `casings/smoke/dreamcast.webp` and `casings/clear/gamecube.webp`: AI-generated
+(Higgsfield) from the photos above and the owner's photos of the real consoles. The Dreamcast one stays CC BY-SA 3.0, like its source.
 
 | Badge | Source | License |
 | --- | --- | --- |

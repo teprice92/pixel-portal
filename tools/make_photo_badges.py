@@ -67,8 +67,8 @@ def trim(img: Image.Image) -> Image.Image:
     return img.crop((int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1))
 
 
-# Real photos of a special edition (casing, console), used instead of recoloring. Not remade by --casings.
-REAL = {("ocean", "ps2"), ("smoke", "xbox"), ("smoke", "dreamcast"), ("clear", "gamecube")}
+# Special editions (casing, console) with a picture of their own, see CREDITS.md. Not remade by --casings.
+OWN = {("ocean", "ps2"), ("smoke", "xbox"), ("smoke", "dreamcast"), ("clear", "gamecube")}
 
 
 def finish(img: Image.Image) -> Image.Image:
@@ -174,7 +174,7 @@ def casings() -> None:
         folder = OUT / "casings" / c["id"]
         folder.mkdir(parents=True, exist_ok=True)
         for p in photos:
-            if (c["id"], p.stem) in REAL:
+            if (c["id"], p.stem) in OWN:
                 continue
             recase(Image.open(p).convert("RGBA"), p.stem, c).save(folder / p.name, quality=76, method=5)
     print(f"wrote {len(photos)} photos in {len(CASINGS)} casings")
