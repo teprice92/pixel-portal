@@ -384,10 +384,21 @@ html[data-overlay="grid"] #overlay::before {
 }
 /* phones / small browsers on the LAN */
 @media (max-width: 760px) {
-  #app { grid-template-rows: auto 1fr auto; overflow-y: auto; height: auto; min-height: 100%; }
+  #app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto; overflow-y: auto; height: auto; min-height: 100%; }
   html, body { overflow: auto; }
   .grid { --cols: 2 !important; grid-auto-rows: 170px; }
   .status .pill span, #clock, .brand p { display: none; }
+  /* logo, title and status dots on one line; what's playing below, in one line of its own */
+  .topbar { flex-wrap: wrap; gap: 8px 10px; }
+  .topbar .brand { flex: 1 1 0; gap: 10px; }
+  .topbar .brand > div { min-width: 0; }
+  .topbar .brand svg { width: 40px; height: 44px; }
+  .topbar .brand h1 { font-size: min(22px, 5vw); letter-spacing: normal; white-space: normal; }   /* wide pixel fonts take two lines */
+  .topbar .status { gap: 4px; }
+  .topbar .pill { padding: 7px; }
+  .topbar .now { order: 3; flex: 1 0 100%; margin: 0; display: flex; align-items: baseline; gap: 10px; text-align: left; }
+  .topbar .now small { flex: none; }
+  .topbar .now b { min-width: 0; }
   .dock { flex-wrap: wrap; }
   .field { grid-template-columns: 1fr; }
   .input { min-width: 0; width: 100%; }

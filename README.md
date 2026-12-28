@@ -204,6 +204,14 @@ moment Pixel Portal starts (until it's released), and the button is switched off
 triggering on its own. *Settings → System → Power button* says when it's being ignored and why.
 Nothing needs to be connected: with no button, the pin just reads "not pressed".
 
+## Getting to the desktop
+On the Pi's own screen: **Settings → System → Exit to desktop**. Double-tap the **Pixel Portal** icon to come back
+(it's in the Raspberry Pi menu too), or restart the Pi.
+
+## If the picture flickers
+On an LG TV, turn off **QMS** (Quick Media Switching) for the HDMI input the switch is plugged into. That stopped the
+flicker on every console going through the TESmart switch, while the same consoles were fine straight into the TV.
+
 ## If it keeps crashing or restarting
 See what happened on the Pi:
 ```bash

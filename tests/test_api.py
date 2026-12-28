@@ -185,3 +185,15 @@ def test_casing(client):
     assert "ocean" in [c["id"] for c in client.get("/api/casings").json()]
     assert client.put("/api/ports/6", json={"casing": "ocean"}).json()["casing"] == "ocean"
     assert client.put("/api/ports/6", json={"casing": "../x"}).json()["casing"] is None
+
+
+def test_exit_to_desktop_is_for_the_pi_only(client):
+    assert client.post("/api/system/desktop").status_code == 403      # the test client isn't on this machine
+
+
+def test_desktop_shortcuts(client, tmp_path):
+    from pixelportal import system
+    system.write_shortcuts(tmp_path, tmp_path / "Desktop")
+    icon = (tmp_path / "Desktop" / "pixelportal.desktop").read_text()
+    entry = tmp_path / ".local/share/applications/pixelportal.desktop"
+    assert f"URL={entry}" in icon and "deploy/kiosk.sh" in entry.read_text()

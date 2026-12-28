@@ -225,7 +225,7 @@ function showRestarting(reason) {
 // all you get where there's no backlight control) and eats the first tap, which turns it back on.
 let screenOff = null;
 // The screensaver and the black "screen off" layer are for the Pi's own screen, not for phones.
-const ON_PI = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+export const ON_PI = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
 /** Run `wake` once the whole tap is over, so none of it reaches the tiles under the layer. */
 function onTap(layer, wake) {
   let done = false;

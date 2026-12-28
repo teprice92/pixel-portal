@@ -881,6 +881,15 @@ async def wifi_forget(request: Request, body: dict = Body(...)):
     return await _wifi(request, lambda: hub.wifi.forget(body.get("ssid")))
 
 
+@app.post("/api/system/desktop")
+async def sys_desktop(request: Request):
+    if not request.client or request.client.host not in LOCAL:
+        raise HTTPException(403, "Do this on the Pi's own screen.")
+    if MOCK:
+        return {"ok": False, "message": "Mock mode: there is no kiosk to close."}
+    return await system.exit_kiosk()
+
+
 @app.post("/api/system/reboot")
 async def sys_reboot():
     result = await system.reboot()

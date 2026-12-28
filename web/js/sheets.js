@@ -1,5 +1,5 @@
 // Pop-up screens: theme picker, console editor, settings (incl. system/update).
-import { LOW_END, app, applyTheme, badgeStyle, portBadge, portColor } from "./app.js";
+import { LOW_END, ON_PI, app, applyTheme, badgeStyle, portBadge, portColor } from "./app.js";
 import { MODERN, PICTURES, badgeEl } from "./badges.js";
 import { textField } from "./keyboard.js";
 import { scalerFields, scalerPage } from "./scaler.js";
@@ -444,6 +444,9 @@ const PAGES = {
       field("Restart", h("div", { class: "row" },
         action("↻ Restart app", "", "Restart Pixel Portal?", "The app restarts in a few seconds. Settings are kept.", "/api/system/restart", "Restart"),
         h("button", { class: "btn", onclick: () => api("/api/system/reload-screens", { method: "POST" }) }, "⟳ Reload screen"))),
+      ...(ON_PI ? [field("Desktop", action("Exit to desktop", "", "Exit to the desktop?",
+        "Lights, Alexa and phones keep working. To come back, double-tap the Pixel Portal icon on the desktop, or restart the Pi.",
+        "/api/system/desktop", "Exit"))] : []),
       ...powerFields(),
       field("Raspberry Pi", h("div", { class: "row" },
         action("⏻ Reboot Pi", "", "Reboot the Pi?", "The screen goes dark for about a minute while it restarts.", "/api/system/reboot", "Reboot"),
