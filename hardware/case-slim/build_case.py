@@ -319,6 +319,7 @@ class Button:
     """Printed cap + slide-in carrier for a 6 × 6 × 5 mm tactile switch, in the pod's left wall.
     u = up while printing (towards the screen), v across it; the cap moves along X."""
     FL, FT, W, FLOOR, RAIL, S = 2.0, 1.5, 1.4, 1.5, 1.6, 0.2
+    PIN, SOLDER = 1.0, 1.8       # radius of the holes for the switch's legs, and of their wide end
 
     def __init__(self):
         self.c = np.array(BTN_YZ)
@@ -363,7 +364,9 @@ class Button:
         a -= prism_x(self.rect(-3.15, 3.15, -3.7, 3.7), self.xp, self.xp + SWITCH_H)
         for a0 in (-2.25, 2.25):
             for b0 in (-3.25, 3.25):
-                a -= prism_x(self.disc(.65, a0, b0, 16), self.xp + SWITCH_H - .5, self.xw + self.t + 1)
+                a -= prism_x(self.disc(self.PIN, a0, b0, 24), self.xp + SWITCH_H - .5, self.xw + self.t + 1)
+                a -= hull([(x, *p) for x, r in ((back - .9, self.PIN), (back + .1, self.PIN + (self.SOLDER - self.PIN) / .9))
+                           for p in self.disc(r, a0, b0, 24)])          # flared at the back: room for the iron and the solder
         return a
 
     def switch(self):
@@ -734,6 +737,8 @@ def main():
         check(hit(at(cap, .05), shell) < .01 and hit(at(cap, p + .05), shell + car) < .01, "button cap slides freely")
         check(hit(at(cap, .05), sw) < .01 and hit(at(cap, p + .05), sw) > .1, "cap clicks the switch, and rests clear of it")
         check(hit(at(car, .05), shell) < .01, "switch carrier fits its channel")
+        seat = hit(at(sw, .1), car) / .1                                 # what the switch pushes on when the button is pressed
+        check(seat > 20, f"carrier backs the switch with {seat:.0f} of its 36 mm²")
         check(hit(car.translate((0, *(UP * 1.5))), hw["lcd_module"]) > .1, "display keeps the carrier in")
         way = [(3.9, d) for d in range(40, -1, -1)] + [(x, 0) for x in np.arange(3.8, 0, -.2)]   # down the channel, then out
         out = max(hit(cap.translate((x, *(UP * d))), shell) for x, d in way)

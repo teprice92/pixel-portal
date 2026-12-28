@@ -31,7 +31,7 @@ no name on the front (it's small, on the top edge), and there's no HDMI opening 
 > top opening lands on the HDMI socket and the side openings sit about 18 mm away from the USB sockets. The bar along
 > the top was also only 0.6 mm thick where it joins, and snapped off. It's meant to stay on. Print the new
 > `frame.stl` **and** `shell.stl` (they now snap together, so old and new don't mix), and a new shoe if you use one. The
-> button cap and the current button carrier haven't changed.
+> button cap hasn't changed. The carrier (28 December 2026) only has wider holes for soldering; one you've already printed still fits.
 >
 > **If the bottom pops open, reprint only `frame.stl`.** The first snap-together frame (24 December 2026) had no rib under
 > its bottom bar, so the bar bowed and the bumps let go. The new one has the rib and fits the same shell.
@@ -76,8 +76,9 @@ but its cable shows above the screen.
 2. Power button, **before the display goes in**, in this order:
    - Drop the **cap** into the channel on the inside of the left wall, and push it out through the round hole until
      its flange sits flat against the wall.
-   - Press the switch into the **carrier**, plunger on the open-pocket side, legs through the four holes. Solder two
-     wires to diagonally opposite legs and trim the other two.
+   - Press the switch into the **carrier**, plunger on the open-pocket side, legs through the four holes. On the
+     back, solder two wires to diagonally opposite legs, in the wide ends of the holes, and trim the other two. Be
+     quick with the iron, because the plastic softens.
    - Slide the carrier down the channel behind the cap: **open end first**, pocket facing the cap, long tab towards
      you. It stops with the switch centred behind the cap; press the cap to feel it click.
    - The wires go to header pin 5 (GPIO3) and pin 9 (ground).
