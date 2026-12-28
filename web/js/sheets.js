@@ -18,7 +18,7 @@ function qrCode(svg, url) {
     const code = h("span", { class: "qr-code" });
     code.innerHTML = svg;
     const big = h("button", { class: "qr-big", "aria-label": "Close the QR code" }, code,
-      h("span", { class: "qr-note" }, h("b", {}, url.replace(/^https?:\/\//, "").replace(/\/$/, "")), "Tap anywhere to close"));
+      h("span", { class: "qr-note" }, h("b", {}, url.replace(/^https?:\/\/|#.*$/g, "").replace(/\/$/, "")), "Tap anywhere to close"));
     const close = () => { big.remove(); removeEventListener("keydown", onKey, true); };
     const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
     big.addEventListener("click", close);
@@ -32,14 +32,14 @@ function qrCode(svg, url) {
 // Its lists live in the browser of the phone it's used on, and the kiosk has no way back from another
 // site: so phones open it, and the Pi's screen shows a code to scan.
 export function openGames() {
-  const { url } = app.state.games;
+  const url = app.state.games.link;     // on the console that's on now
   if (!ON_PI) { window.open(url, "_blank", "noopener"); return; }
   const box = h("div", { class: "phone-link" }, h("span", { class: "hint" }, "Loading…"));
   sheet({ title: "Pick a game", small: true }).body.append(box);
   api("/api/games").then((g) => {
     box.replaceChildren(g.qr ? qrCode(g.qr, g.url) : "", h("div", { class: "phone-text" },
       h("p", {}, "Scan with your phone's camera to open your games list."),
-      h("p", { class: "hint" }, g.url.replace(/^https?:\/\//, ""))));
+      h("p", { class: "hint" }, g.url.replace(/^https?:\/\/|#.*$/g, ""))));
   }).catch((e) => box.replaceChildren(h("span", { class: "hint" }, e.message)));
 }
 

@@ -182,7 +182,7 @@ your names, casings, logos, lights and preferences; **Restore backup** puts it b
 and the upscaler's password aren't in the file: on a new card, connect the TV again and retype the password.
 
 ## Games button
-Opens [Pour Decisions](https://github.com/teprice92/pour-decisions) on a phone; on the Pi's own screen it shows a QR code,
+Opens [Pour Decisions](https://github.com/teprice92/pour-decisions) on a phone, on the games of the console that's on; on the Pi's own screen it shows a QR code,
 because the lists are kept on the phone. Change or remove the address under *Settings → Display → Games app*.
 
 ## Volume

@@ -33,6 +33,8 @@ from .wifi import Wifi, WifiError
 log = logging.getLogger("pixelportal")
 MOCK = os.environ.get("PIXELPORTAL_MOCK") == "1"
 SAFE = os.environ.get("PIXELPORTAL_SAFE") == "1"   # set by safety.begin() after repeated failed starts
+# console ids that Pour Decisions spells differently
+POUR_IDS = {"atari2600": "atari", "gameboy": "gb", "gamecube": "gc", "xbox360": "x360"}
 ALLOWED_UPLOADS = {"png", "jpg", "jpeg", "webp", "gif", "svg"}
 HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 SHORT_PRESS = ("screen", "none")
@@ -112,6 +114,17 @@ class Hub:
             return port["color"]
         return self.consoles.get(port.get("console") or "", {}).get("color", "#ffffff")
 
+    def games_link(self) -> str:
+        """The games app's address. Pour Decisions can open on the console that's on ("#games=ps2")."""
+        url = self.cfg.data["games"]["url"]
+        if "/pour-decisions" not in url or "#" in url:
+            return url
+        console = self.cfg.data["ports"][self.active - 1].get("console") if self.active else None
+        if not console or console == "other":
+            return url + "#games"
+        # it shows every console if it has no list for this one
+        return f"{url}#games={POUR_IDS.get(console, console)}"
+
     def touch(self) -> None:
         self.last_activity = time.monotonic()
         if self.lights.attract_running:
@@ -133,7 +146,7 @@ class Hub:
             "tv": self.tv.state(),
             "scaler": self.scaler.state(),
             "ui": d["ui"],
-            "games": d["games"],
+            "games": {**d["games"], "link": self.games_link()},
             "system": d["system"],
             "power": {**d["power"], "screen_on": self.screen_on, "button_found": bool(self.button.device),
                       "button_problem": self.button.problem,
@@ -851,7 +864,7 @@ async def network():
 
 @app.get("/api/games")
 async def games_link():
-    url = hub.cfg.data["games"]["url"]
+    url = hub.games_link()
     return {"url": url, "qr": netinfo.qr_svg(url) if url else None}
 
 

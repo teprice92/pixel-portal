@@ -70,6 +70,23 @@ def test_odd_values_are_dropped(quiet):
     assert d["system"]["update_remote"] == "origin"
 
 
+def test_games_link_follows_the_console(quiet):
+    hub = quiet.hub
+    was = hub.active
+    try:
+        for console, end in (("ps2", "#games=ps2"), ("gamecube", "#games=gc"), ("xbox360", "#games=x360"), ("other", "#games")):
+            hub.active = 2
+            hub.cfg.data["ports"][1]["console"] = console
+            assert quiet.get("/api/games").json()["url"].endswith("/pour-decisions/" + end)
+            assert quiet.get("/api/state").json()["games"]["link"].endswith(end)
+        hub.active = None
+        assert hub.games_link().endswith("/#games")
+        hub.cfg.data["games"]["url"] = "https://example.com/"      # some other app: left as it is
+        assert hub.games_link() == "https://example.com/"
+    finally:
+        hub.active = was
+
+
 def test_games_link(quiet):
     assert "pour-decisions" in quiet.get("/api/games").json()["url"]
     assert quiet.put("/api/settings/games", json={"url": "javascript:alert(1)"}).status_code == 400
