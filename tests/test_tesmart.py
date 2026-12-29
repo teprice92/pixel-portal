@@ -11,6 +11,8 @@ def test_frames_are_exact_bytes():
     assert tesmart.switch_frame(8) == bytes.fromhex("AABB030108EE")
     assert tesmart.query_frame() == bytes.fromhex("AABB031000EE")
     assert tesmart.buzzer_frame(False) == bytes.fromhex("AABB030200EE")
+    assert tesmart.auto_detect_frame(True) == bytes.fromhex("AABB038101EE")
+    assert tesmart.auto_detect_frame(False) == bytes.fromhex("AABB038100EE")
     assert tesmart.led_timeout_frame(30) == bytes.fromhex("AABB03031EEE")
 
 

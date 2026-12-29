@@ -245,6 +245,14 @@ On the Pi's own screen: **Settings → System → Exit to desktop**. Double-tap 
 On an LG TV, turn off **QMS** (Quick Media Switching) for the HDMI input the switch is plugged into. That stopped the
 flicker on every console going through the TESmart switch, while the same consoles were fine straight into the TV.
 
+## If the switch changes inputs by itself
+- **Auto detect** jumps to a console when it's turned on, and away from one that's turned off. Turn it on or off under
+  *Settings → Switch*, or with **M** on the switch's remote.
+- **Scan** keeps cycling through the consoles that are on (green status light). Press **Scan** on the switch to stop it.
+- **Close** turns the HDMI output off and on. Press it again if there's no picture at all.
+
+TESmart has no network command for Scan and Close, so Pixel Portal can't change them or show whether they're on.
+
 ## If something feels slow
 *Settings → System → Check health* shows the power supply, temperature, processor, memory, SD card, Wi-Fi strength, HDMI
 switch, Alexa, TV and clock, and says what to do about anything that isn't right.

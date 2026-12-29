@@ -154,6 +154,7 @@ class Hub:
             "ports": d["ports"],
             "switch": {"online": self.switch.connected, "host": d["switch"]["host"], "port": d["switch"]["port"],
                        "error": self.switch.last_error, "buzzer": d["switch"]["buzzer"],
+                       "auto_detect": d["switch"]["auto_detect"],
                        "response_zero_based": d["switch"]["response_zero_based"]},
             "lights": {k: v for k, v in d["lights"].items()},
             "attract": self.lights.attract_running,
@@ -771,6 +772,12 @@ async def update_settings(section: str, body: dict = Body(...)):
         for k in ("enabled", "older"):
             if k in body:
                 body[k] = bool(body[k])
+    if section == "switch" and "auto_detect" in body:
+        body["auto_detect"] = bool(body["auto_detect"])
+        try:                # the switch can't be asked, so only remember what really went out
+            await hub.switch.set_auto_detect(body["auto_detect"])
+        except Exception:  # noqa: BLE001
+            raise HTTPException(502, "The switch isn't answering, so nothing changed.") from None
     if section == "tv":     # the rest is set by pairing
         body = {k: v for k, v in body.items() if k in ("enabled", "input")}
         if "input" in body and body["input"] not in [i["id"] for i in hub.cfg.data["tv"]["inputs"]]:

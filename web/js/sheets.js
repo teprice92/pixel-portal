@@ -236,6 +236,18 @@ const put = (section, body) => api(`/api/settings/${section}`, { method: "PUT", 
 function msgLine() { return h("div", { class: "msg" }); }
 function say(el, text, bad = false) { el.textContent = text; el.classList.toggle("bad", bad); }
 
+// The switch can't tell us whether auto detect is on, so show what it was last told.
+function autoDetect() {
+  const b = (on, text) => h("button", { class: "btn", onclick: async () => {
+    try { await api("/api/settings/switch", { method: "PUT", body: { auto_detect: on } }); mark(on); toast(`Auto detect is ${on ? "on" : "off"}`); }
+    catch (e) { toast(e.message, true); }
+  } }, text);
+  const on = b(true, "On"), off = b(false, "Off");
+  const mark = (v) => { on.classList.toggle("on", v === true); off.classList.toggle("on", v === false); };
+  mark(app.state.switch.auto_detect);
+  return h("div", { class: "row pick-row" }, on, off);
+}
+
 // One button per input. An input that's off isn't on the main screen or in Alexa, and can't be picked.
 function inputsInUse() {
   const row = h("div", { class: "row pick-row" });
@@ -296,6 +308,9 @@ const PAGES = {
       }, "🔌 Test"), msg),
       field("Reset connection", h("button", { class: "btn", onclick: (e) => resetSwitch(e.currentTarget, resetMsg) }, "Reset"), resetMsg),
       field("Beep when switching", toggle(sw.buzzer, (v) => put("switch", { buzzer: v }))),
+      field("Auto detect", autoDetect(),
+        h("span", { class: "hint" }, "On: the switch jumps to a console when it's turned on, and leaves one that's turned off. Off: it stays where you put it. The switch can't report this, so the choice shown is the last one made here.")),
+      field("Scan and Close", h("span", { class: "hint" }, "These work only with the buttons on the switch: TESmart has no network command for them. Status light green: Scan is on, and it keeps changing inputs. Red: Scan is off. No picture at all? Press Close once, it turns the HDMI output off and on.")),
       field("Input numbers start at 0", toggle(sw.response_zero_based, (v) => put("switch", { response_zero_based: v })),
         h("span", { class: "hint" }, "Leave on unless the screen shows the wrong input. tools/tesmart_probe.py checks this.")),
       h("p", { class: "hint" }, "TESmart default: 192.168.1.10 port 5000. Switch cabled straight to the Pi? Run deploy/switch-lan.sh once on the Pi (see README → Network)."),

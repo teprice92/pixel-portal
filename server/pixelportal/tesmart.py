@@ -9,11 +9,14 @@ Switch to input N (1-8)    AA BB 03 01 0N EE
 Query active input         AA BB 03 10 00 EE            reply AA BB 03 11 XX ??
 Buzzer off / on            AA BB 03 02 00|01 EE
 Front LED timeout          AA BB 03 03 00|0A|1E EE      never / 10 s / 30 s
+Auto detect off / on       AA BB 03 81 00|01 EE         jump to a source that turns on
 =========================  ===========================  =========================
 
 TESmart's sheet says replies end in EE, but real switches end them with 0x16 + XX
 (seen on an HSW-1601), so the last byte is ignored. Choosing an input is answered
-with the same reply; the buzzer and LED settings aren't answered.
+with the same reply; the buzzer, LED and auto detect settings aren't answered and can't be read.
+The HSW801-E23 manual prints auto detect as AA BB 02 81; TESmart's own program sends 03.
+Auto scan (the Scan button) and the output off/on (Close) have no command at all.
 
 The reply's XX is 0-based on most units (config ``response_zero_based``);
 run ``tools/tesmart_probe.py`` once against your switch to confirm.
@@ -33,6 +36,7 @@ CMD_SWITCH = 0x01
 CMD_BUZZER = 0x02
 CMD_LED_TIMEOUT = 0x03
 CMD_QUERY = 0x10
+CMD_AUTO_DETECT = 0x81
 REPLY_STATUS = 0x11
 
 LED_TIMEOUTS = {0: 0x00, 10: 0x0A, 30: 0x1E}
@@ -56,6 +60,10 @@ def query_frame() -> bytes:
 
 def buzzer_frame(on: bool) -> bytes:
     return frame(CMD_BUZZER, 1 if on else 0)
+
+
+def auto_detect_frame(on: bool) -> bytes:
+    return frame(CMD_AUTO_DETECT, 1 if on else 0)
 
 
 def led_timeout_frame(seconds: int) -> bytes:
@@ -186,6 +194,9 @@ class TesmartSwitch:
 
     async def set_buzzer(self, on: bool) -> None:
         await self._send(buzzer_frame(on), expect_reply=False)
+
+    async def set_auto_detect(self, on: bool) -> None:
+        await self._send(auto_detect_frame(on), expect_reply=False)
 
     async def set_led_timeout(self, seconds: int) -> None:
         await self._send(led_timeout_frame(seconds), expect_reply=False)

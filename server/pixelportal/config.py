@@ -42,6 +42,7 @@ DEFAULTS: dict[str, Any] = {
         # (input 1 -> 0x00); tools/tesmart_probe.py tells you which yours uses.
         "response_zero_based": True,
         "buzzer": True,
+        "auto_detect": None,        # what we last told the switch; None = never touched (it can't be read back)
     },
     "ports": [
         {

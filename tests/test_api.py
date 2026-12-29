@@ -223,3 +223,25 @@ def test_android_app_download(client):
     assert client.get("/app/version.json").json()["version"] == re.search(r'versionName = "([^"]+)"', gradle).group(1)
     n = client.get("/api/network").json()
     assert not n["url"] or n["app_url"] == n["url"] + "#get-app"
+
+
+def test_auto_detect(client):
+    from pixelportal.app import hub
+    assert client.get("/api/state").json()["switch"]["auto_detect"] is None
+    sent = []
+
+    async def ok(on):
+        sent.append(on)
+
+    async def dead(on):
+        raise OSError("no route")
+
+    real = hub.switch.set_auto_detect
+    try:
+        hub.switch.set_auto_detect = ok
+        assert client.put("/api/settings/switch", json={"auto_detect": False}).status_code == 200
+        hub.switch.set_auto_detect = dead
+        assert client.put("/api/settings/switch", json={"auto_detect": True}).status_code == 502
+    finally:
+        hub.switch.set_auto_detect = real
+    assert sent == [False] and client.get("/api/state").json()["switch"]["auto_detect"] is False
