@@ -7,6 +7,7 @@ import contextlib
 import json
 import logging
 import os
+import random
 import re
 import time
 import uuid
@@ -16,7 +17,7 @@ from fastapi import Body, FastAPI, HTTPException, Request, WebSocket, WebSocketD
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import backup, netinfo, safety, switchcheck, system
+from . import backup, health, netinfo, safety, switchcheck, system
 from .audio import Volume
 from .alexa import AlexaHub, VirtualDevice
 from .config import CONSOLES_DIR, NUM_PORTS, THEMES_DIR, UPLOADS_DIR, WEB_DIR, Config, clean_notes
@@ -25,7 +26,7 @@ from .govee import MAX_SEGMENTS
 from .lights import MODES, LightEngine, parse_target
 from .mocks import FakeLgTv, FakeMorph, FakeNmcli, FakeTesmartServer, FakeTink, MockGovee
 from .night import MODES as NIGHT_MODES, is_night, minutes as clock_minutes
-from .power import Backlight, Button
+from .power import Backlight, Button, uptime
 from .scaler import BUTTONS, CLEAN, KINDS, RetroTink, ScalerControl, ScalerError, clean_host
 from .tesmart import TesmartSwitch
 from .tv import TvControl, TvError
@@ -105,6 +106,7 @@ class Hub:
         self.fake_tink: FakeTink | None = None
         self.active: int | None = None
         self.clients: set[WebSocket] = set()
+        self.started = time.monotonic()
         self.last_activity = time.monotonic()
         self.tasks: list[asyncio.Task] = []
         self.backlight = Backlight(enabled=not MOCK)
@@ -112,6 +114,8 @@ class Hub:
         self.screen_on = True
         self.night = False
         self.screen_dimmed = False              # by the backlight; if it can't, the page dims itself
+        self.spin: asyncio.Task | None = None   # "Surprise me" choosing a console
+        self.surprised = False                  # did it pick the console that's on?
         self.beep_sent: bool | None = None      # what night mode last told the switch
         self.button = Button(self.button_short, self.button_hold, self.button_holding,
                              lambda: self.cfg.data["power"]["hold_seconds"])
@@ -191,6 +195,8 @@ class Hub:
     async def done(self, source: str = "touch", client: str | None = None) -> None:
         """Finished playing: TV, lights and the Pi's screen off. Picking a console turns it all back on.
         The consoles and the switch are left alone."""
+        if self.spinning:
+            self.spin.cancel()
         want = self.cfg.data["done"]
         if want["lights"]:
             self.lights.asleep = True
@@ -287,6 +293,9 @@ class Hub:
             raise ValueError("bad port")
         if self.cfg.data["ports"][index - 1]["hidden"]:
             raise ValueError("That input is turned off. Turn it on in Settings → Switch.")
+        if source != "surprise" and self.spinning:
+            self.spin.cancel()          # someone chose for themselves
+        self.surprised = source == "surprise"
         self.touch()
         if not self.screen_on:
             await self.set_screen(True)
@@ -306,6 +315,87 @@ class Hub:
         asyncio.create_task(self.lights.apply(index))
         self.tv.console_picked()
         self.scaler.console_picked(port)
+
+    # ---- surprise me -----------------------------------------------------
+    @property
+    def spinning(self) -> bool:
+        return self.spin is not None and not self.spin.done()
+
+    async def surprise(self) -> int:
+        """Hop from console to console, slower and slower, and switch to the one it ends on. The screens
+        get the whole ride at once and play it themselves; the lights follow along from here."""
+        ports = [i for i, p in enumerate(self.cfg.data["ports"], start=1) if not p["hidden"]]
+        choices = [i for i in ports if i != self.active]
+        if len(ports) < 2:
+            raise ValueError("Surprise me needs at least two consoles. Turn on more inputs in Settings → Switch.")
+        if self.spinning:
+            return 0
+        goal = random.choice(choices)
+        hops = 2 * len(ports) + random.randrange(len(ports)) if len(ports) > 3 else 12
+        end = ports.index(goal)
+        ride = [ports[(end - k) % len(ports)] for k in reversed(range(hops))]
+        waits = [.07 + .4 * (k / (hops - 1)) ** 3 for k in range(hops)]     # seconds each one stays lit
+        self.spin = asyncio.create_task(self._spin(ride, waits))
+        return goal
+
+    async def _spin(self, ride: list[int], waits: list[float]) -> None:
+        self.touch()
+        self.lights.asleep = False
+        await self.set_screen(True)
+        await self.broadcast({"type": "surprise", "ride": ride, "waits": [round(w * 1000) for w in waits]})
+        since = 1.0
+        for port, wait in zip(ride, waits):
+            if since >= .3 and self.lights.used:        # as often as the strips keep up with
+                since = 0
+                await self.lights.apply(port)
+            await asyncio.sleep(wait)
+            since += wait
+        try:
+            await self.select(ride[-1], source="surprise")
+        except Exception as exc:  # noqa: BLE001
+            await self.lights.apply(self.active)
+            await self.broadcast({"type": "surprise", "error": str(exc) or "the switch isn't answering"})
+
+    # ---- health ------------------------------------------------------------
+    async def health(self) -> dict:
+        async def ask(*cmd: str) -> str | None:
+            if MOCK:
+                return {"vcgencmd": "throttled=0x0", "timedatectl": "yes"}[cmd[0]]
+            code, out = await system.run(*cmd, timeout=4)
+            return out if code == 0 else None
+
+        async def strength() -> tuple[bool, int | None] | None:
+            try:
+                return await asyncio.wait_for(self.wifi.strength(), 6)
+            except (WifiError, asyncio.TimeoutError, OSError):
+                return None
+
+        throttled, synced, air = await asyncio.gather(
+            ask("vcgencmd", "get_throttled"), ask("timedatectl", "show", "-p", "NTPSynchronized", "--value"), strength())
+        root, item = Path("/"), health.item
+        d = self.cfg.data
+        on_network = bool(netinfo.addresses(d["switch"]["host"]))
+        items = [
+            health.checked("power", "Power supply", lambda: health.power(throttled)),
+            health.checked("temp", "Temperature", lambda: health.temperature(root)),
+            health.checked("cpu", "Processor", lambda: health.processor(root)),
+            health.checked("memory", "Memory", lambda: health.memory(root)),
+            health.checked("disk", "SD card", lambda: health.storage(UPLOADS_DIR.parent)),
+            health.wifi(air[1], air[0], on_network) if air else item("wifi", "Wi-Fi", "Can't tell on this machine", "unknown"),
+            item("switch", "HDMI switch", "Connected") if self.switch.connected else
+            item("switch", "HDMI switch", "Not answering", "bad", "Check its power and network cable, then use Test in Settings → Switch."),
+        ]
+        if d["alexa"]["enabled"]:
+            items.append(item("alexa", "Alexa", "Ready") if self.alexa.running else
+                         item("alexa", "Alexa", "Not running", "warn", self.alexa.last_error or "It starts by itself once the network is up."))
+        if d["tv"]["enabled"] and self.tv.paired:
+            items.append(item("tv", "TV", self.tv.status or "Not used since the app started", "warn" if self.tv.bad else "ok", "See Settings → TV."))
+        items.append(health.checked("clock", "Clock", lambda: health.clock((synced or "").strip() or None)))
+        if SAFE:
+            items.append(item("safe", "Safe mode", "On", "warn", "Pixel Portal failed to start a few times. Restart the app to leave safe mode."))
+        up = uptime()
+        return {"summary": health.summary(items), "good": all(i["state"] in ("ok", "unknown") for i in items), "items": items,
+                "up": health.ago(up) if up is not None else None, "app_up": health.ago(time.monotonic() - self.started)}
 
     async def scaler_said(self, text: str, bad: bool) -> None:
         await self.broadcast()
@@ -358,6 +448,13 @@ class Hub:
                                       lambda: bool(self.cfg.data["lights"]["enabled"])))
             devs.append(VirtualDevice("attract", "Attract Mode", base + 21, attract_change,
                                       lambda: self.lights.attract_running))
+
+            async def surprise_change(on: bool) -> None:
+                if on:
+                    await self.surprise()
+
+            # stays "on" until another console is picked, or Alexa says it didn't work
+            devs.append(VirtualDevice("surprise", "Surprise Me", base + 23, surprise_change, lambda: self.spinning or self.surprised))
             devs.append(VirtualDevice("portal", "Pixel Portal", base + 22, portal_change,
                                       lambda: self.screen_on and not self.lights.asleep))
         await self.alexa.sync(devs)
@@ -468,7 +565,7 @@ class Hub:
                 log.exception("Alexa failed to start")
 
     async def stop(self) -> None:
-        for t in self.tasks:
+        for t in [*self.tasks, *([self.spin] if self.spin else [])]:
             t.cancel()
         if not self.screen_on:
             with contextlib.suppress(Exception):
@@ -534,6 +631,21 @@ async def select(index: int, request: Request):
     except Exception as exc:  # noqa: BLE001
         raise _err(exc)
     return {"ok": True, "active": hub.active}
+
+
+@app.post("/api/surprise")
+async def surprise():
+    """Pick a console at random, with a few seconds of show first."""
+    try:
+        await hub.surprise()
+    except ValueError as exc:
+        raise _err(exc, 400)
+    return {"ok": True}
+
+
+@app.get("/api/health")
+async def health_page():
+    return await hub.health()
 
 
 @app.post("/api/activity")

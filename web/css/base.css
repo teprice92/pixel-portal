@@ -242,9 +242,11 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 .seg button + button { border-left: 1px solid var(--line); }
 .seg button.on { background: var(--accent); color: var(--accent-fg); }
 .dock .spacer { flex: 1; }
+.dock .icon-btn { flex: none; }
 .bright { display: flex; align-items: center; gap: 6px; }
 .bright span { min-width: 58px; text-align: center; font-size: 16px; color: var(--muted); }
 .icon-btn { width: 64px; padding: 0; font-size: 26px; }
+.dock .icon-btn { width: 60px; }
 
 /* ---------- sheets (modals) ---------- */
 .scrim {
@@ -364,6 +366,21 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 .caret { display: inline-block; width: 2px; height: 1em; background: var(--accent); margin-left: 2px; animation: blink 1s steps(1) infinite; vertical-align: middle; }
 @keyframes blink { 50% { opacity: 0; } }
 
+/* ---------- surprise me ---------- */
+.grid.spinning .tile { opacity: .35; animation: none; }
+.grid.spinning .tile.hop { opacity: 1; border-color: var(--c); box-shadow: var(--tile-shadow), 0 0 0 4px var(--c); transform: scale(1.03); }
+
+/* ---------- health ---------- */
+.health-sum { margin: 0 0 8px; font-size: 22px; }
+.health { display: grid; grid-template-columns: 14px 170px 1fr; gap: 14px; align-items: baseline; padding: 14px 0; font-size: 18px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.health i { width: 14px; height: 14px; border-radius: 50%; background: var(--muted); }
+.health.ok i { background: #2ee66b; }
+.health.warn i { background: #ffc400; }
+.health.bad i { background: var(--danger); }
+.health b { font-weight: 600; }
+.health small { display: block; margin-top: 4px; font-size: 15px; line-height: 1.4; color: var(--muted); }
+
 /* ---------- notes ---------- */
 .notes { display: grid; gap: 10px; }
 .note { min-height: 64px; padding: 12px 16px; display: grid; gap: 4px; align-content: center; text-align: left; font: inherit; color: var(--fg);
@@ -421,6 +438,8 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; }
   .topbar .now b { min-width: 0; }
   .dock { flex-wrap: wrap; }
   .field { grid-template-columns: 1fr; }
+  .health { grid-template-columns: 14px 1fr; }
+  .health span { grid-column: 2; }
   .input { min-width: 0; width: 100%; }
   .kbd { grid-template-columns: minmax(0, 1fr); padding: 8px 4px; }
   .kbd .preview { flex-wrap: wrap; }

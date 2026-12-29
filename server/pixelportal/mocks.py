@@ -440,6 +440,8 @@ class FakeNmcli:
             return 0, "enabled\n" if self.on else "disabled\n", ""
         if a[-1] == "device":
             return 0, f"eth0:ethernet:connected\nwlan0:wifi:{'connected' if self.active else 'disconnected'}\nlo:loopback:unmanaged\n", ""
+        if "IN-USE,SIGNAL" in a:
+            return 0, " :45\n*:82\n", ""
         if "wifi" in a and "list" in a:
             return 0, "".join(f" :{esc(s)}:{q}:{sec}\n" for s, q, sec, _ in self.air) + " ::30:WPA2\n", ""
         if "GENERAL.STATE" in a:

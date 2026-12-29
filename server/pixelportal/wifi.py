@@ -141,6 +141,14 @@ class Wifi:
         return {"on": True, "current": current,
                 "networks": sorted(best.values(), key=lambda n: (not n["active"], -n["signal"]))}
 
+    async def strength(self) -> tuple[bool, int | None]:
+        """(connected, signal in %), without searching for networks."""
+        dev, state = await self._device()
+        if not state.startswith("connected"):
+            return False, None
+        _, out, _ = await self._nmcli("-t", "-f", "IN-USE,SIGNAL", "device", "wifi", "list", "ifname", dev, "--rescan", "no")
+        return True, next((int(f[1]) for f in map(split, out.splitlines()) if len(f) == 2 and f[0] == "*" and f[1].isdigit()), None)
+
     async def turn_on(self) -> None:
         async with self._lock:
             code, _, err = await self._nmcli("radio", "wifi", "on")

@@ -164,7 +164,7 @@ also changes the input. There are 8 tiles in all, shared between both kinds.
 
 ## 7. Alexa
 *Settings → Alexa* must be on. Say **"Alexa, discover devices."** Each console appears as a smart plug
-named after its tile, plus **Game Lights**, **Attract Mode** and **Pixel Portal** (off = done playing). Then:
+named after its tile, plus **Game Lights**, **Attract Mode**, **Surprise Me** and **Pixel Portal** (off = done playing). Then:
 "Alexa, turn on GameCube" · "Alexa, turn off game lights" · "Alexa, turn on attract mode".
 Renamed a console? Discover again. Tip: Alexa Routines give you custom phrases ("Alexa, it's Mario time" → turn on N64).
 
@@ -184,6 +184,11 @@ and the upscaler's password aren't in the file: on a new card, connect the TV ag
 ## Games button
 Opens [Pour Decisions](https://github.com/teprice92/pour-decisions) on a phone, on the games of the console that's on; on the Pi's own screen it shows a QR code,
 because the lists are kept on the phone. Change or remove the address under *Settings → Display → Games app*.
+
+## Surprise me
+**🎰** hops from console to console, slower and slower, and switches to the one it lands on; the lights follow along.
+It never picks the console that's already on, or inputs you've turned off. Tap a tile to choose for yourself instead.
+"Alexa, turn on Surprise Me" works too (discover devices again once).
 
 ## Done playing
 **🌙 Done** turns off the TV, the lights and the Pi's screen in one go. Picking a console turns them all back on. The
@@ -235,6 +240,10 @@ On the Pi's own screen: **Settings → System → Exit to desktop**. Double-tap 
 ## If the picture flickers
 On an LG TV, turn off **QMS** (Quick Media Switching) for the HDMI input the switch is plugged into. That stopped the
 flicker on every console going through the TESmart switch, while the same consoles were fine straight into the TV.
+
+## If something feels slow
+*Settings → System → Check health* shows the power supply, temperature, processor, memory, SD card, Wi-Fi strength, HDMI
+switch, Alexa, TV and clock, and says what to do about anything that isn't right.
 
 ## If it keeps crashing or restarting
 See what happened on the Pi:

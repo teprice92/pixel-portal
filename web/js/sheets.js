@@ -479,6 +479,8 @@ const PAGES = {
     }, label);
 
     return [
+      field("Health", h("button", { class: "btn", onclick: openHealth }, "Check health"),
+        h("span", { class: "hint" }, "Power, temperature, Wi-Fi and more, for when something feels slow.")),
       field("Pi volume", piVolume()),
       field("Open from your phone", phoneLink()),
       field("Version", info),
@@ -501,6 +503,31 @@ const PAGES = {
     ];
   },
 };
+
+// ---------------------------------------------------------------- health
+function openHealth() {
+  const s = sheet({ title: "Health", onClose: () => clearInterval(timer) });
+  const box = h("div", {}, h("p", { class: "hint" }, "Checking…"));
+  s.body.append(box);
+  let busy = false;
+  const look = async () => {
+    if (busy) return;
+    busy = true;
+    try {
+      const r = await api("/api/health");
+      const scroll = s.body.scrollTop;
+      box.replaceChildren(
+        h("p", { class: `health-sum ${r.good ? "ok" : "warn"}` }, r.summary),
+        ...r.items.map((i) => h("div", { class: `health ${i.state}` }, h("i", { "aria-hidden": "true" }),
+          h("b", {}, i.label), h("span", {}, i.value, i.advice ? h("small", {}, i.advice) : null))),
+        h("p", { class: "hint" }, `${r.up ? `The Pi has been on for ${r.up}, ` : ""}Pixel Portal for ${r.app_up}. This page keeps itself up to date.`));
+      s.body.scrollTop = scroll;
+    } catch (e) { box.replaceChildren(h("p", { class: "msg bad" }, `Pixel Portal isn't answering: ${e.message}`)); }
+    busy = false;
+  };
+  const timer = setInterval(look, 5000);
+  look();
+}
 
 // ---------------------------------------------------------------- Pi volume
 function piVolume() {

@@ -80,6 +80,7 @@ function renderChrome() {
   $("#gamesBtn").hidden = !s.games.url;
   // the backlight does the dimming if it can; otherwise a dark layer over the Pi's own screen
   $("#night").style.opacity = ON_PI && s.night.active && !s.night.screen_dimmed ? Math.min(.85, 1 - s.night.screen / 100) : 0;
+  $("#surpriseBtn").hidden = s.ports.filter((p) => !p.hidden).length < 2;
   $("#scalerBtn").hidden = s.scaler.kind === "none";
   const pill = (id, cls, title) => { const el = $(id); el.className = `pill ${cls}`; el.title = title; };
   pill("#pillSwitch", s.switch.online ? "ok" : "", s.switch.online ? `Switch online (${s.switch.host})` : `Switch offline: ${s.switch.error || "not connected"}`);
@@ -119,6 +120,7 @@ export function applyTheme(id) {
 
 // ---------- actions ----------
 async function select(index) {
+  stopRide();
   const tile = $(`.tile[data-port="${index}"]`);
   tile?.classList.add("warping");
   setTimeout(() => tile?.classList.remove("warping"), 650);
@@ -189,10 +191,37 @@ function wireDock() {
   $("#brightBtn").addEventListener("click", () => bump(15));
   $("#attractBtn").addEventListener("click", () => api("/api/lights/attract", { method: "POST", body: { on: !app.state.attract } }));
   $("#scalerBtn").addEventListener("click", () => { themeSound(app.engine.current, "tap"); openScalerRemote(); });
+  $("#surpriseBtn").addEventListener("click", () => api("/api/surprise", { method: "POST" }).catch((e) => toast(e.message, true)));
   $("#doneBtn").addEventListener("click", () => { themeSound(app.engine.current, "tap"); donePlaying(); });
   $("#gamesBtn").addEventListener("click", () => { themeSound(app.engine.current, "tap"); openGames(); });
   $("#themeBtn").addEventListener("click", () => { themeSound(app.engine.current, "tap"); openThemes(); });
   $("#settingsBtn").addEventListener("click", () => { themeSound(app.engine.current, "tap"); openSettings(); });
+}
+
+// ---------- surprise me ----------
+// The server sends the whole ride (which tile, for how long); it switches consoles when the ride is over.
+let ride = null;
+function stopRide() {
+  if (!ride) return;
+  clearTimeout(ride.timer);
+  ride = null;
+  $("#grid").classList.remove("spinning");
+  $$("#grid .tile.hop").forEach((t) => t.classList.remove("hop"));
+}
+function startRide(ports, waits) {
+  stopRide();
+  wakeScreen();
+  const me = ride = { timer: 0 };
+  $("#grid").classList.add("spinning");
+  const hop = (k) => {
+    if (ride !== me) return;
+    $$("#grid .tile.hop").forEach((t) => t.classList.remove("hop"));
+    $(`.tile[data-port="${ports[k]}"]`)?.classList.add("hop");
+    themeSound(app.engine.current, "tap");
+    // the last one stays lit until the server says it's switched
+    me.timer = setTimeout(() => (k + 1 < ports.length ? hop(k + 1) : stopRide()), k + 1 < ports.length ? waits[k] : 4000);
+  };
+  hop(0);
 }
 
 // ---------- live connection ----------
@@ -219,13 +248,17 @@ function connect() {
     } else if (msg.type === "selected" && msg.client !== CLIENT_ID) {
       // switched from somewhere else (a phone, another screen, Alexa): announce it here too
       const port = app.state.ports[msg.port - 1];
+      stopRide();
       const tile = $(`.tile[data-port="${msg.port}"]`);
       tile?.classList.add("warping");
       setTimeout(() => tile?.classList.remove("warping"), 650);
       themeSound(app.engine.current, "select");
-      toast(`${msg.source === "alexa" ? "Alexa: " : ""}${app.engine.current.copy.switchVerb} ${port.name}`);
+      toast(`${{ alexa: "Alexa: ", surprise: "🎰 " }[msg.source] || ""}${app.engine.current.copy.switchVerb} ${port.name}`);
       wakeScreen();
+    } else if (msg.type === "surprise") {
+      if (msg.error) { stopRide(); toast(`Couldn't switch: ${msg.error}`, true); } else startRide(msg.ride, msg.waits);
     } else if (msg.type === "done") {
+      stopRide();
       toast(msg.source === "alexa" ? "Alexa: done playing" : "Done playing. See you next time!");
     } else if (msg.type === "tv") {
       toast(msg.bad ? "The TV didn't follow. See Settings → TV." : msg.message, msg.bad);
