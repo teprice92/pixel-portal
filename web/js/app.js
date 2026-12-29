@@ -5,6 +5,7 @@ import { configure as configureSound, themeSound } from "./sounds.js";
 import { $, $$, CLIENT_ID, api, confirmDialog, h, toast } from "./ui.js";
 import { openEditor, openGames, openSettings, openThemes } from "./sheets.js";
 import { openScalerRemote } from "./scaler.js";
+import { CAN_INSTALL, openInstall } from "./install.js";
 import { openNotes } from "./notes.js";
 import { badgeEl, resolveStyle } from "./badges.js";
 import { enableDragScroll } from "./drag-scroll.js";
@@ -193,6 +194,12 @@ function wireDock() {
   $("#attractBtn").addEventListener("click", () => api("/api/lights/attract", { method: "POST", body: { on: !app.state.attract } }));
   $("#scalerBtn").addEventListener("click", () => { themeSound(app.engine.current, "tap"); openScalerRemote(); });
   $("#surpriseBtn").addEventListener("click", () => api("/api/surprise", { method: "POST" }).catch((e) => toast(e.message, true)));
+  $("#installBtn").hidden = !CAN_INSTALL;
+  $("#installBtn").addEventListener("click", openInstall);
+  if (location.hash === "#get-app") {      // from the code on the Pi's screen
+    history.replaceState(null, "", "/");
+    if (!ON_PI) openInstall();
+  }
   $("#doneBtn").addEventListener("click", () => { themeSound(app.engine.current, "tap"); donePlaying(); });
   $("#gamesBtn").addEventListener("click", () => { themeSound(app.engine.current, "tap"); openGames(); });
   $("#themeBtn").addEventListener("click", () => { themeSound(app.engine.current, "tap"); openThemes(); });
@@ -224,6 +231,16 @@ function startRide(ports, waits) {
   };
   hop(0);
 }
+
+// The Android app's back button: close what's on top. False = nothing was open.
+window.ppBack = () => {
+  const qr = $(".qr-big");
+  if (qr) { qr.click(); return true; }
+  if ($(".kbd")) { dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); return true; }
+  const close = $$(".sheet > header > .icon-btn").at(-1);
+  close?.click();
+  return Boolean(close);
+};
 
 // ---------- live connection ----------
 let ws = null;

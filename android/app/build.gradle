@@ -1,0 +1,41 @@
+plugins { id "com.android.application" }
+
+// The key that signs the app isn't in the repository, which is public. See android/README.md.
+def keyFile = System.getenv("PIXELPORTAL_KEYSTORE")
+
+android {
+    namespace = "io.github.teprice92.pixelportal"
+    compileSdk = 35
+    defaultConfig {
+        applicationId = "io.github.teprice92.pixelportal"
+        minSdk = 26
+        targetSdk = 34          // from 35 on, Android draws the page under the status bar
+        versionCode = 1
+        versionName = "1.0"     // same as web/app/version.json
+    }
+    buildFeatures { buildConfig = true }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    signingConfigs {
+        if (keyFile) {
+            home {
+                storeFile = file(keyFile)
+                storePassword = System.getenv("PIXELPORTAL_KEY_PASSWORD")
+                keyAlias = "pixelportal"
+                keyPassword = System.getenv("PIXELPORTAL_KEY_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled = false
+            if (keyFile) signingConfig = signingConfigs.home
+        }
+    }
+    dependenciesInfo { includeInApk = false; includeInBundle = false }
+    lint { abortOnError = true; disable "OldTargetApi", "SetJavaScriptEnabled", "SetTextI18n", "HardcodedText" }
+}
+
+dependencies { testImplementation "junit:junit:4.13.2" }

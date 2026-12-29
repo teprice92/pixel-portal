@@ -208,3 +208,18 @@ def test_home_screen_app(client):
         assert r.status_code == 200 and r.content.startswith(b"\x89PNG")
         size = int.from_bytes(r.content[16:20], "big")
         assert str(size) in path and size == int.from_bytes(r.content[20:24], "big")
+
+
+def test_android_app_download(client):
+    import io
+    import re
+    import zipfile
+    from pathlib import Path
+    r = client.get("/app/pixel-portal.apk")
+    assert r.status_code == 200 and r.headers["content-type"] == "application/vnd.android.package-archive"
+    with zipfile.ZipFile(io.BytesIO(r.content)) as z:
+        assert {"AndroidManifest.xml", "classes.dex"} <= set(z.namelist())
+    gradle = (Path(__file__).resolve().parents[1] / "android/app/build.gradle").read_text()
+    assert client.get("/app/version.json").json()["version"] == re.search(r'versionName = "([^"]+)"', gradle).group(1)
+    n = client.get("/api/network").json()
+    assert not n["url"] or n["app_url"] == n["url"] + "#get-app"

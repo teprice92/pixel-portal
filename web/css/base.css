@@ -383,6 +383,7 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 
 .steps { margin: 0 0 10px; padding-left: 24px; line-height: 1.7; }
 .hint a { color: var(--accent); }
+.install-btn { justify-content: center; width: 100%; min-height: 72px; margin-bottom: 14px; font-size: 20px; }
 
 /* ---------- notes ---------- */
 .notes { display: grid; gap: 10px; }
@@ -422,11 +423,12 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
-/* phones / small browsers on the LAN */
-@media (max-width: 760px) {
+/* phones, unfolded foldables and small browsers on the LAN (the Pi's own screen is 1280 wide) */
+@media (max-width: 1100px) {
   #app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto; overflow-y: auto; height: auto; min-height: 100%; }
   html, body { overflow: auto; }
-  .grid { --cols: 2 !important; grid-auto-rows: 170px; }
+  .grid { grid-auto-rows: minmax(170px, 1fr); }
+  .tile { min-height: 0; contain: size; }   /* rows share the free height, instead of growing with the pictures */
   .status .pill span, #clock, .brand p { display: none; }
   /* logo, title and status dots on one line; what's playing below, in one line of its own */
   .topbar { flex-wrap: wrap; gap: 8px 10px; }
@@ -440,6 +442,9 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; }
   .topbar .now small { flex: none; }
   .topbar .now b { min-width: 0; }
   .dock { flex-wrap: wrap; }
+}
+@media (max-width: 760px) {
+  .grid { --cols: 2 !important; }
   .field { grid-template-columns: 1fr; }
   .health { grid-template-columns: 14px 1fr; }
   .health span { grid-column: 2; }
@@ -450,6 +455,13 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; }
   .kbd .preview .btn { padding: 0 12px; }
   .kbd .krow { gap: 4px; }
   .kbd .krow button { min-width: 0; padding: 0; }
+}
+
+/* an unfolded foldable held upright: nearly square, so three across fits without scrolling */
+@media (min-width: 600px) and (max-width: 760px) and (min-aspect-ratio: 7/10) {
+  .grid { --cols: 3 !important; grid-auto-rows: minmax(150px, 1fr); }
+  .dock { gap: 8px; }
+  .dock .spacer { display: none; }
 }
 
 /* ---------- lite mode (Settings → Display → Effects; Auto = on a Raspberry Pi) ----------

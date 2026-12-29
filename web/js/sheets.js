@@ -2,6 +2,7 @@
 import { LOW_END, ON_PI, app, applyTheme, badgeStyle, portBadge, portColor } from "./app.js";
 import { MODERN, PICTURES, badgeEl } from "./badges.js";
 import { textField } from "./keyboard.js";
+import { APK, CAN_INSTALL, IN_APP, appUpdate, openInstall } from "./install.js";
 import { openNotes } from "./notes.js";
 import { scalerFields, scalerPage } from "./scaler.js";
 import { wifiPage } from "./wifi.js";
@@ -12,20 +13,22 @@ const SWATCHES = ["#ff2a2a", "#ff6a00", "#ffc400", "#a6ff00", "#00e676", "#00e5f
   "#7b2fff", "#ff3df0", "#ff3d7f", "#ffffff", "#ffb36b"];
 
 // A QR code (SVG made on the Pi) that fills the screen when tapped, so a phone can read it from further away.
+function bigQr(svg, title) {
+  const code = h("span", { class: "qr-code" });
+  code.innerHTML = svg;
+  const big = h("button", { class: "qr-big", "aria-label": "Close the QR code" }, code,
+    h("span", { class: "qr-note" }, h("b", {}, title), "Tap anywhere to close"));
+  const close = () => { big.remove(); removeEventListener("keydown", onKey, true); };
+  const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
+  big.addEventListener("click", close);
+  addEventListener("keydown", onKey, true);
+  document.body.append(big);
+}
+
 function qrCode(svg, url) {
   const small = h("button", { class: "qr", "aria-label": `QR code for ${url}. Tap to enlarge.` });
   small.innerHTML = svg;
-  small.addEventListener("click", () => {
-    const code = h("span", { class: "qr-code" });
-    code.innerHTML = svg;
-    const big = h("button", { class: "qr-big", "aria-label": "Close the QR code" }, code,
-      h("span", { class: "qr-note" }, h("b", {}, url.replace(/^https?:\/\/|#.*$/g, "").replace(/\/$/, "")), "Tap anywhere to close"));
-    const close = () => { big.remove(); removeEventListener("keydown", onKey, true); };
-    const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
-    big.addEventListener("click", close);
-    addEventListener("keydown", onKey, true);
-    document.body.append(big);
-  });
+  small.addEventListener("click", () => bigQr(svg, url.replace(/^https?:\/\/|#.*$/g, "").replace(/\/$/, "")));
   return h("div", { class: "qr-box" }, small, h("span", { class: "hint" }, "Tap to enlarge"));
 }
 
@@ -483,7 +486,7 @@ const PAGES = {
         h("span", { class: "hint" }, "Power, temperature, Wi-Fi and more, for when something feels slow.")),
       field("Pi volume", piVolume()),
       field("Open from your phone", phoneLink()),
-      ...homeScreen(),
+      ...appField(),
       field("Version", info),
       field("Updates", h("div", {}, h("div", { class: "row" }, check, updateBtn), msg, changes,
         h("p", { class: "hint" }, `Pulls the latest code from GitHub (${app.state.system.update_remote}/${app.state.system.update_branch}). Needs internet; everything else works offline.`))),
@@ -572,27 +575,21 @@ function backupRow(msg) {
   h("p", { class: "hint" }, about));
 }
 
-// On a phone: how to keep Pixel Portal on the home screen like an app.
-function homeScreen() {
-  const installed = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
-  if (ON_PI || installed) return [];
-  const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-  const android = /Android/.test(navigator.userAgent);
-  if (!apple && !android) return [];
-  const steps = apple ? ["Open this page in Safari.", "Tap Share (it may be behind the ••• button).", "Tap Add to Home Screen, then Add."]
-    : ["Open this page in Chrome.", "Tap the ⋮ menu.", "Tap Add to Home screen, then Add."];
-  const tip = h("p", { class: "hint" });
-  if (/^[\d.]+$/.test(location.hostname)) {
-    api("/api/network").then(({ local_name: name }) => {
-      if (name) tip.append("Do it from ", h("a", { href: name }, name.replace(/^http:\/\/|\/$/g, "")), " if that opens on your phone: the icon then keeps working when the Pi's number address changes.");
-    }).catch(() => {});
+// The app: a button on a phone, a code to scan on the Pi, and "update" inside the app itself.
+function appField() {
+  if (IN_APP) {
+    const row = h("div", { class: "row" }, h("span", {}, `Version ${IN_APP}`));
+    appUpdate().then((v) => { if (v) row.append(h("a", { class: "btn primary", href: APK }, `Get version ${v}`)); }).catch(() => {});
+    return [field("Android app", row)];
   }
-  const full = android && document.documentElement.requestFullscreen
-    ? h("button", { class: "btn", onclick: () => document.documentElement.requestFullscreen().catch(() => toast("This browser can't go full screen.", true)) }, "Full screen now") : null;
-  return [field("Add to your home screen", h("div", {},
-    h("ol", { class: "steps" }, ...steps.map((t) => h("li", {}, t))),
-    android ? h("p", { class: "hint" }, "Android keeps the browser's address bar, because Pixel Portal runs at home without a secure web address.") : null,
-    full, tip))];
+  if (CAN_INSTALL) return [field("Keep it as an app", h("button", { class: "btn primary", onclick: openInstall }, "📲 Get the app"))];
+  return [field("Phone app", h("button", { class: "btn primary", onclick: async () => {
+    try {
+      const n = await api("/api/network");
+      if (n.app_qr) bigQr(n.app_qr, "Scan to get the app"); else toast(n.url ? `On the phone, open ${n.app_url}` : "Connect the Pi to your network first.", true);
+    } catch (e) { toast(e.message, true); }
+  } }, "📲 Install on a phone"),
+  h("span", { class: "hint" }, "Shows a code to scan with an Android phone on the same Wi-Fi. On an iPhone it shows how to add it to the home screen."))];
 }
 
 function phoneLink() {
@@ -607,7 +604,7 @@ function phoneLink() {
       n.qr ? qrCode(n.qr, n.url) : h("span", { class: "hint" }, "QR code needs the segno package: run deploy/install.sh again."),
       h("div", { class: "phone-text" },
         h("div", { class: "phone-url" }, n.url),
-        h("p", { class: "hint" }, "Scan the code with your phone's camera, or type the address. Your phone must be on the same Wi-Fi. To keep it as an app, open this page there: Settings → System."),
+        h("p", { class: "hint" }, "Scan the code with your phone's camera, or type the address. Your phone must be on the same Wi-Fi."),
         others.length ? h("p", { class: "hint" }, `Also works: ${others.join("  ·  ")}`) : ""));
   }).catch((e) => box.replaceChildren(h("span", { class: "hint" }, `Couldn't read the address: ${e.message}`)));
   return box;

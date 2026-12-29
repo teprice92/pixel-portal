@@ -68,5 +68,7 @@ def info(port: int, switch_host: str = "") -> dict:
         "local_name": local_name,   # works on most phones too (mDNS); changes less often than the IP
         "url": best,
         "qr": qr_svg(best) if best else None,
+        "app_url": f"{best}#get-app" if best else None,      # opens the page with the install steps
+        "app_qr": qr_svg(f"{best}#get-app") if best else None,
         "qr_missing": best is not None and qr_svg("x") is None,
     }

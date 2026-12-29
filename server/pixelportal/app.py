@@ -6,6 +6,7 @@ import base64
 import contextlib
 import json
 import logging
+import mimetypes
 import os
 import random
 import re
@@ -1240,6 +1241,7 @@ async def http_error(_req, exc: HTTPException):
     return JSONResponse({"ok": False, "message": exc.detail}, status_code=exc.status_code)
 
 
+mimetypes.add_type("application/vnd.android.package-archive", ".apk")
 UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 app.mount("/themes", StaticFiles(directory=THEMES_DIR), name="themes")
 app.mount("/consoles", StaticFiles(directory=CONSOLES_DIR), name="consoles")

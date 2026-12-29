@@ -286,12 +286,18 @@ vcgencmd get_throttled                                # anything but 0x0 = power
 *Settings → System → Open from your phone* shows the hub's full address and a QR code: scan it with
 your phone's camera (same Wi-Fi). `http://<hostname>.local:8080` usually works too. Uploading custom console logos is easiest from a phone or PC.
 
-**Keep it on your home screen like an app:** on the phone, *Settings → System → Add to your home screen* shows the steps.
-- **iPhone and iPad:** Safari → Share → Add to Home Screen. It opens full screen, with its own icon.
-- **Android:** Chrome → ⋮ → Add to Home screen. You get the icon, but it opens with the browser's address bar: Android only
-  installs web apps from a secure (https) address, and the Pi has none at home. **Full screen now** hides the bar until you leave.
+### Android app
+On an Android phone, open Pixel Portal in the browser and tap **📲 Get the app**, or tap
+*Settings → System → 📲 Install on a phone* on the Pi and scan the code. It downloads from the Pi, not the Play Store, so Android asks once to allow
+installs from your browser, and may offer to scan the app first.
 
-The icon remembers the address you added it from. Use the `.local` one if it opens on your phone, or reserve the Pi's address in your router.
+The app opens full screen and finds the Pi on your home Wi-Fi by itself, also when the Pi's address changes. It works without
+internet. Updating the Pi updates what the app shows; when the app itself has a new version, *Settings → System* offers it.
+Source and build steps: [android/](android/README.md).
+
+### iPhone and iPad
+Tap **📲 Get the app** in Safari for the steps (Share → Add to Home Screen). The icon remembers the address you added it
+from: use the `.local` one if it opens on your phone, or reserve the Pi's address in your router.
 
 ## Themes
 11 built-in themes: six pixel-art era themes (Pixel Portal, 8-Bit Classic, 16-Bit Blast, Polygon Era, Neon Arcade,

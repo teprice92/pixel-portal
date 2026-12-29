@@ -9,3 +9,10 @@ data/*
 *.blend
 *.blend1
 tools/.font-cache/
+
+# Android app
+android/.gradle/
+android/**/build/
+android/local.properties
+*.keystore
+*.jks
