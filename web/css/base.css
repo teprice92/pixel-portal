@@ -381,6 +381,9 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 .health b { font-weight: 600; }
 .health small { display: block; margin-top: 4px; font-size: 15px; line-height: 1.4; color: var(--muted); }
 
+.steps { margin: 0 0 10px; padding-left: 24px; line-height: 1.7; }
+.hint a { color: var(--accent); }
+
 /* ---------- notes ---------- */
 .notes { display: grid; gap: 10px; }
 .note { min-height: 64px; padding: 12px 16px; display: grid; gap: 4px; align-content: center; text-align: left; font: inherit; color: var(--fg);

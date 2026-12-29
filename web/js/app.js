@@ -114,6 +114,7 @@ export function applyTheme(id) {
   $("#tagline").textContent = t.tagline || "Choose your world.";
   $("#nowLabel").textContent = t.copy.selectedText;
   setParticles(t);
+  $('meta[name="theme-color"]').content = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() || "#0d0820";
   render();
   return t;
 }
@@ -226,25 +227,69 @@ function startRide(ports, waits) {
 
 // ---------- live connection ----------
 let ws = null;
+let openedAt = 0;           // when this connection opened; 0 = not open
+let hiddenAt = 0;
+let polling = 0;
 let wasRestarting = false;
 let safeWarned = false;
+
+function gotState(msg) {
+  const themeChanged = !app.state || app.state.ui.theme !== msg.ui.theme;
+  app.state = msg;
+  setPerformance(msg.ui.performance || "auto");
+  configureSound({ ...msg.ui, sounds: msg.ui.sounds && !(msg.night.active && msg.night.quiet) });
+  if (themeChanged) applyTheme(msg.ui.theme); else render();
+  showScreenOff(!msg.power.screen_on);
+  if (msg.safe_mode && !safeWarned) {
+    safeWarned = true;
+    toast("Safe mode: Pixel Portal failed to start a few times, so the power button and Alexa are off until the next restart.", true);
+  }
+  document.dispatchEvent(new CustomEvent("pp-state", { detail: msg }));
+  if (wasRestarting) { wasRestarting = false; location.reload(); }
+}
+
+// Some iPads keep dropping the live connection of a home screen app (WebKit bug, iPadOS 26). While
+// there's no steady connection, ask every few seconds instead, so the page never goes stale.
+function poll(on) {
+  clearInterval(polling);
+  polling = 0;
+  if (!on) return;
+  let busy = false, last = "";
+  polling = setInterval(async () => {
+    if (busy || document.hidden || wasRestarting) return;
+    busy = true;
+    try {
+      const state = await api("/api/state");
+      const text = JSON.stringify(state);
+      if (polling && text !== last) { last = text; gotState(state); }
+    } catch { /* the hub is away; connect() keeps trying */ }
+    busy = false;
+  }, 2500);
+}
+
+// A phone that was asleep often comes back with a dead connection that still looks open.
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (ON_PI || !ws || Date.now() - hiddenAt < 5000) return;
+  const old = ws;
+  old.onclose = old.onmessage = old.onopen = null;
+  old.close();
+  connect();
+});
+
+let retry = 0;
 function connect() {
-  ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
-  ws.onmessage = (ev) => {
+  clearTimeout(retry);
+  openedAt = 0;
+  const me = ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
+  me.onopen = () => {
+    openedAt = Date.now();
+    setTimeout(() => { if (ws === me && openedAt && me.readyState === 1) poll(false); }, 5000);     // it's steady
+  };
+  me.onmessage = (ev) => {
     const msg = JSON.parse(ev.data);
     if (msg.type === "state") {
-      const themeChanged = !app.state || app.state.ui.theme !== msg.ui.theme;
-      app.state = msg;
-      setPerformance(msg.ui.performance || "auto");
-      configureSound({ ...msg.ui, sounds: msg.ui.sounds && !(msg.night.active && msg.night.quiet) });
-      if (themeChanged) applyTheme(msg.ui.theme); else render();
-      showScreenOff(!msg.power.screen_on);
-      if (msg.safe_mode && !safeWarned) {
-        safeWarned = true;
-        toast("Safe mode: Pixel Portal failed to start a few times, so the power button and Alexa are off until the next restart.", true);
-      }
-      document.dispatchEvent(new CustomEvent("pp-state", { detail: msg }));
-      if (wasRestarting) { wasRestarting = false; location.reload(); }
+      gotState(msg);
     } else if (msg.type === "selected" && msg.client !== CLIENT_ID) {
       // switched from somewhere else (a phone, another screen, Alexa): announce it here too
       const port = app.state.ports[msg.port - 1];
@@ -273,7 +318,11 @@ function connect() {
       showRestarting(msg.reason);
     }
   };
-  ws.onclose = () => setTimeout(connect, wasRestarting ? 1500 : 2500);
+  me.onclose = () => {
+    openedAt = 0;
+    if (!polling && app.state) poll(true);
+    retry = setTimeout(connect, wasRestarting ? 1500 : 2500);
+  };
 }
 
 function showRestarting(reason) {

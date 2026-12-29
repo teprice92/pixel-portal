@@ -483,6 +483,7 @@ const PAGES = {
         h("span", { class: "hint" }, "Power, temperature, Wi-Fi and more, for when something feels slow.")),
       field("Pi volume", piVolume()),
       field("Open from your phone", phoneLink()),
+      ...homeScreen(),
       field("Version", info),
       field("Updates", h("div", {}, h("div", { class: "row" }, check, updateBtn), msg, changes,
         h("p", { class: "hint" }, `Pulls the latest code from GitHub (${app.state.system.update_remote}/${app.state.system.update_branch}). Needs internet; everything else works offline.`))),
@@ -571,6 +572,29 @@ function backupRow(msg) {
   h("p", { class: "hint" }, about));
 }
 
+// On a phone: how to keep Pixel Portal on the home screen like an app.
+function homeScreen() {
+  const installed = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
+  if (ON_PI || installed) return [];
+  const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  const android = /Android/.test(navigator.userAgent);
+  if (!apple && !android) return [];
+  const steps = apple ? ["Open this page in Safari.", "Tap Share (it may be behind the ••• button).", "Tap Add to Home Screen, then Add."]
+    : ["Open this page in Chrome.", "Tap the ⋮ menu.", "Tap Add to Home screen, then Add."];
+  const tip = h("p", { class: "hint" });
+  if (/^[\d.]+$/.test(location.hostname)) {
+    api("/api/network").then(({ local_name: name }) => {
+      if (name) tip.append("Do it from ", h("a", { href: name }, name.replace(/^http:\/\/|\/$/g, "")), " if that opens on your phone: the icon then keeps working when the Pi's number address changes.");
+    }).catch(() => {});
+  }
+  const full = android && document.documentElement.requestFullscreen
+    ? h("button", { class: "btn", onclick: () => document.documentElement.requestFullscreen().catch(() => toast("This browser can't go full screen.", true)) }, "Full screen now") : null;
+  return [field("Add to your home screen", h("div", {},
+    h("ol", { class: "steps" }, ...steps.map((t) => h("li", {}, t))),
+    android ? h("p", { class: "hint" }, "Android keeps the browser's address bar, because Pixel Portal runs at home without a secure web address.") : null,
+    full, tip))];
+}
+
 function phoneLink() {
   const box = h("div", { class: "phone-link" }, h("span", { class: "hint" }, "Finding this hub's address…"));
   api("/api/network").then((n) => {
@@ -583,7 +607,7 @@ function phoneLink() {
       n.qr ? qrCode(n.qr, n.url) : h("span", { class: "hint" }, "QR code needs the segno package: run deploy/install.sh again."),
       h("div", { class: "phone-text" },
         h("div", { class: "phone-url" }, n.url),
-        h("p", { class: "hint" }, "Scan the code with your phone's camera, or type the address. Your phone must be on the same Wi-Fi."),
+        h("p", { class: "hint" }, "Scan the code with your phone's camera, or type the address. Your phone must be on the same Wi-Fi. To keep it as an app, open this page there: Settings → System."),
         others.length ? h("p", { class: "hint" }, `Also works: ${others.join("  ·  ")}`) : ""));
   }).catch((e) => box.replaceChildren(h("span", { class: "hint" }, `Couldn't read the address: ${e.message}`)));
   return box;

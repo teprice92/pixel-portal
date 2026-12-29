@@ -286,6 +286,13 @@ vcgencmd get_throttled                                # anything but 0x0 = power
 *Settings → System → Open from your phone* shows the hub's full address and a QR code: scan it with
 your phone's camera (same Wi-Fi). `http://<hostname>.local:8080` usually works too. Uploading custom console logos is easiest from a phone or PC.
 
+**Keep it on your home screen like an app:** on the phone, *Settings → System → Add to your home screen* shows the steps.
+- **iPhone and iPad:** Safari → Share → Add to Home Screen. It opens full screen, with its own icon.
+- **Android:** Chrome → ⋮ → Add to Home screen. You get the icon, but it opens with the browser's address bar: Android only
+  installs web apps from a secure (https) address, and the Pi has none at home. **Full screen now** hides the bar until you leave.
+
+The icon remembers the address you added it from. Use the `.local` one if it opens on your phone, or reserve the Pi's address in your router.
+
 ## Themes
 11 built-in themes: six pixel-art era themes (Pixel Portal, 8-Bit Classic, 16-Bit Blast, Polygon Era, Neon Arcade,
 Y2K Chrome) and HD themes with painted backgrounds (Codec Ops, Ringworld, Colony Noir, High Roller, Crimson Moon).

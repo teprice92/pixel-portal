@@ -197,3 +197,14 @@ def test_desktop_shortcuts(client, tmp_path):
     icon = (tmp_path / "Desktop" / "pixelportal.desktop").read_text()
     entry = tmp_path / ".local/share/applications/pixelportal.desktop"
     assert f"URL={entry}" in icon and "deploy/kiosk.sh" in entry.read_text()
+
+
+def test_home_screen_app(client):
+    page = client.get("/").text
+    m = client.get("/manifest.json").json()
+    assert m["display"] == "standalone" and 'href="manifest.json"' in page
+    for path in [i["src"] for i in m["icons"]] + ["img/app-180.png"]:
+        r = client.get(f"/{path}")
+        assert r.status_code == 200 and r.content.startswith(b"\x89PNG")
+        size = int.from_bytes(r.content[16:20], "big")
+        assert str(size) in path and size == int.from_bytes(r.content[20:24], "big")
