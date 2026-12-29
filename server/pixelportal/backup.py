@@ -18,7 +18,7 @@ from .config import DEFAULTS, _deep_merge, _migrate, clean_notes
 
 APP = "pixel-portal"
 FORMAT = 1
-SECRETS = [("tv", "key"), ("scaler", "password")]
+SECRETS = [("tv", "key"), ("tv", "pictures"), ("scaler", "password")]
 SKIP = {"system"}
 MAX_IMAGE = 4 * 1024 * 1024
 IMAGE_NAME = re.compile(r"[0-9a-f]{12}\.(png|jpg|jpeg|webp|gif|svg)")

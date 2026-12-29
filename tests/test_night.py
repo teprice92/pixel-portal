@@ -176,3 +176,13 @@ def test_ready_made_notes_fit(client):
     for t in tips:
         assert set(t.get("consoles", [])) <= ids
         assert clean_notes([t]) == [{"title": t["title"], "text": t["text"]}]
+
+
+def test_picking_a_console_sets_the_tv_picture(client):
+    tv = client.hub.fake_tv
+    assert client.put("/api/ports/2", json={"tv_picture": "cinema"}).json()["tv_picture"] == "cinema"
+    assert client.put("/api/ports/3", json={"tv_picture": ["x"]}).json()["tv_picture"] is None
+    client.post("/api/select/2")
+    assert until(lambda: tv.picture == "cinema", 20) and until(lambda: client.hub.tv._task.done(), 20)
+    assert client.get("/api/tv/picture").json() == {"picture": "cinema"}
+    assert client.get("/api/backup").json()["config"]["ports"][1]["tv_picture"] == "cinema"

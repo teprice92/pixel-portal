@@ -7,6 +7,9 @@ LG webOS TVs, over the home network, no internet or LG account:
 * pair:   ``register`` shows a yes/no question on the TV once and returns a key to keep
 * wake:   Wake-on-LAN, since an off TV doesn't listen (needs "Turn on via Wi-Fi" in the TV's settings)
 
+* picture: ``settingsservice`` changes the picture mode. LG doesn't document it: 2024 and newer TVs take it
+  directly, older ones only as the button of a message that's closed at once (from bscpylgtv, github.com/chros73/bscpylgtv)
+
 Every job opens its own short connection, so nothing is held open or polled while you play.
 Handshake details follow aiowebostv (Apache-2.0, github.com/home-assistant-libs/aiowebostv).
 To support another brand, write a class with ``LgWebOs``'s methods and add it to ``BRANDS``.
@@ -53,6 +56,8 @@ class Unreachable(TvError):
 _PERMISSIONS = ["LAUNCH", "CLOSE", "CONTROL_DISPLAY", "CONTROL_INPUT_TV", "CONTROL_POWER", "CONTROL_TV_SCREEN",
                 "READ_APP_STATUS", "READ_INPUT_DEVICE_LIST", "READ_NETWORK_STATE", "READ_RUNNING_APPS",
                 "READ_POWER_STATE", "TEST_OPEN", "TEST_PROTECTED", "WRITE_NOTIFICATION_TOAST"]
+# Only asked for when someone connects the TV: a key made without them may stop working if they're added later.
+_PICTURE_PERMISSIONS = ["READ_SETTINGS", "WRITE_SETTINGS", "WRITE_NOTIFICATION_ALERT"]
 _SIGNED = {
     "appId": "com.lge.test", "created": "20140509",
     "localizedAppNames": {"": "LG Remote App", "ko-KR": "리모컨 앱", "zxx-XX": "ЛГ Rэмotэ AПП"},
@@ -71,8 +76,31 @@ _SIGNATURE = (
     "aCViZNCP8iC9aO0q9fQojoa7NQnAtw==")
 
 
-def registration(key: str | None, signed: bool) -> dict:
-    manifest: dict[str, Any] = {"appVersion": "1.1", "manifestVersion": 1, "permissions": list(_PERMISSIONS)}
+# Picture modes a console can have: (normal picture, HDR, Dolby Vision). The TV keeps a separate set for each.
+PICTURES: dict[str, tuple[str, str, str]] = {
+    "game": ("game", "hdrGame", "dolbyHdrGame"),
+    "normal": ("normal", "hdrStandard", "dolbyHdrStandard"),
+    "vivid": ("vivid", "hdrVivid", "dolbyHdrVivid"),
+    "cinema": ("cinema", "hdrCinema", "dolbyHdrCinema"),
+    "filmMaker": ("filmMaker", "hdrFilmMaker", "dolbyHdrCinema"),
+    "expert1": ("expert1", "hdrCinemaBright", "dolbyHdrCinemaBright"),
+    "expert2": ("expert2", "hdrCinema", "dolbyHdrCinema"),
+}
+
+
+def picture_for(wanted: str, now: str) -> str:
+    """The name of that mode for the kind of picture the TV shows now."""
+    return PICTURES[wanted][2 if now.startswith("dolby") else 1 if now.startswith("hdr") else 0]
+
+
+def picture_id(now: str) -> str | None:
+    """The other way round; None for a mode that isn't in the list, like Eco."""
+    return next((k for k, names in PICTURES.items() if now in names), None)
+
+
+def registration(key: str | None, signed: bool, pictures: bool = False) -> dict:
+    manifest: dict[str, Any] = {"appVersion": "1.1", "manifestVersion": 1,
+                                "permissions": _PERMISSIONS + (_PICTURE_PERMISSIONS if pictures else [])}
     if signed:
         manifest["signed"] = _SIGNED
         manifest["signatures"] = [{"signature": _SIGNATURE, "signatureVersion": 1}]
@@ -103,8 +131,8 @@ class LgWebOs:
 
     ws_port, wss_port = 3000, 3001
 
-    def __init__(self, host: str, key: str | None = None, prompt: bool = False):
-        self.host, self.key = host, key
+    def __init__(self, host: str, key: str | None = None, prompt: bool = False, pictures: bool = False):
+        self.host, self.key, self.pictures = host, key, pictures
         self.prompt = prompt            # allowed to put the pairing question on the TV and wait for it?
         self._ws: Any = None
         self._id = 0
@@ -158,7 +186,7 @@ class LgWebOs:
     async def _register(self) -> None:
         reply: dict = {}
         for signed in (True, False):
-            await self._send(registration(self.key, signed))
+            await self._send(registration(self.key, signed, self.pictures))
             reply = await self._receive(10)
             if reply.get("type") != "error":
                 break
@@ -216,6 +244,25 @@ class LgWebOs:
 
     async def show_input(self, input_id: str) -> None:
         await self.ask("tv/switchInput", {"inputId": input_id})
+
+    async def picture(self) -> str:
+        """The picture mode now, in the TV's own words, e.g. "game" or "hdrCinema"."""
+        got = await self.ask("settings/getSystemSettings", {"category": "picture", "keys": ["pictureMode"]})
+        return str((got.get("settings") or {}).get("pictureMode") or "")
+
+    async def set_picture(self, mode: str, direct: bool) -> None:
+        """`direct`: the way newer TVs take it. Neither way says whether it worked: read picture() after."""
+        wish = {"category": "picture", "settings": {"pictureMode": mode}}
+        if direct:
+            await self.ask("settings/setSystemSettings", wish)
+            return
+        luna = "luna://com.webos.settingsservice/setSystemSettings"
+        box = await self.ask("system.notifications/createAlert", {
+            "message": " ", "buttons": [{"label": "", "onClick": luna, "params": wish}],
+            "onclose": {"uri": luna, "params": wish}, "onfail": {"uri": luna, "params": wish}})
+        if not box.get("alertId"):
+            raise TvError("The TV refused to change its picture mode.")
+        await self.ask("system.notifications/closeAlert", {"alertId": box["alertId"]})
 
     async def inputs(self) -> list[dict]:
         found = []
@@ -361,6 +408,8 @@ class TvControl:
         self.status, self.bad = "", False
         self.pairing = False
         self._task: asyncio.Task | None = None
+        self.wanted: str | None = None  # picture mode of the console picked last
+        self._sent: str | None = None   # the one this job has dealt with
         self._leaving = False           # is that task turning the TV off?
         self.wake = wake
 
@@ -374,6 +423,7 @@ class TvControl:
         s = self.settings()
         return {"enabled": s["enabled"], "paired": self.paired, "host": s["host"], "name": s["name"],
                 "inputs": s["inputs"], "input": s["input"], "can_wake": bool(s["macs"]),
+                "pictures": bool(self.paired and s["pictures"]),
                 "status": self.status, "bad": self.bad, "busy": bool(self._task and not self._task.done())}
 
     def _brand(self, name: str | None = None) -> type[LgWebOs]:
@@ -389,10 +439,11 @@ class TvControl:
             raise TvError("Already waiting for an answer on the TV.")
         s = self.settings()
         same = s["host"] == host
+        key = s["key"] if same and s["pictures"] else None      # an older key can't change the picture: ask anew
         await self.stop()
         self.pairing = True
         try:
-            async with self._brand(brand)(host, s["key"] if same else None, prompt=True) as tv:
+            async with self._brand(brand)(host, key, prompt=True, pictures=True) as tv:
                 inputs, macs, model, showing = await tv.inputs(), await tv.macs(), await tv.model(), ""
                 with contextlib.suppress(TvError):
                     showing = await tv.showing()
@@ -405,22 +456,23 @@ class TvControl:
         old = s["input"] if same else None
         now = next((i["id"] for i in inputs if i["app"] and i["app"] == showing), None)
         self.save({"brand": brand, "host": host, "key": key, "name": name or (s["name"] if same else "") or model or "LG TV",
-                   "macs": macs or (s["macs"] if same else []), "inputs": inputs, "input": old or now, "enabled": True})
+                   "pictures": True, "macs": macs or (s["macs"] if same else []), "inputs": inputs, "input": old or now, "enabled": True})
         self.status, self.bad = "Connected.", False
 
     async def forget(self) -> None:
         await self.stop()
-        self.save({"host": "", "key": "", "name": "", "macs": [], "inputs": [], "input": None})
+        self.save({"host": "", "key": "", "pictures": False, "name": "", "macs": [], "inputs": [], "input": None})
         self.status, self.bad = "", False
 
-    def console_picked(self) -> None:
+    def console_picked(self, picture: str | None = None) -> None:
         """Get the TV ready in the background; never holds up the switch."""
+        self.wanted = picture if picture in PICTURES else None
         if self.settings()["enabled"] and self.paired:
             self.start()
 
     def start(self) -> asyncio.Task:
         if self._task and not self._task.done():
-            if not self._leaving:       # already on its way: every console uses the same TV input
+            if not self._leaving:       # already on its way: same input for every console, and it looks at `wanted` again
                 return self._task
             self._task.cancel()         # changed your mind about turning it off
         self._leaving = False
@@ -450,8 +502,11 @@ class TvControl:
 
     async def _run(self, job: Callable[[], Awaitable[str]]) -> bool:
         try:
+            self._sent = None
             text = await job()
             await self._say(text)
+            while job == self._get_ready and self._unsent():        # another console was picked meanwhile
+                await self._say(await job())
             return True
         except TvError as exc:
             log.warning("tv: %s", exc)
@@ -463,11 +518,61 @@ class TvControl:
             await self._say("Something went wrong talking to the TV. Try again.", True)
         return False
 
+    def _unsent(self) -> bool:
+        return self.wanted is not None and self.wanted != self._sent and self.settings()["pictures"]
+
+    async def _set_picture(self, tv: LgWebOs) -> None:
+        """Put the TV on the console's picture mode, and check that it stays there: the TV picks a mode of
+        its own when the new console's signal arrives."""
+        while self._unsent():
+            wanted = self._sent = self.wanted
+            right, tries, refusal, now = 0, 0, None, ""
+            for _ in range(8):
+                try:
+                    now = await tv.picture()
+                    if now == picture_for(wanted, now):
+                        right += 1
+                        if right >= 3:
+                            break
+                    else:
+                        right = 0
+                        tries += 1
+                        await tv.set_picture(picture_for(wanted, now), direct=tries % 2 == 1)
+                except Unreachable:
+                    raise
+                except TvError as exc:
+                    refusal = exc
+                await asyncio.sleep(self.settle)
+                if self.wanted != wanted:
+                    break                       # someone picked another console
+            else:
+                if not right:
+                    log.warning("tv picture: wanted %s, still %s (%s)", wanted, now or "?", refusal)
+                    raise TvError("The TV is on the right input, but it wouldn't change its picture mode. Some models don't "
+                                  "allow it, and Game Optimizer can hold on to its own. Choose \"No change\" for this console to skip it.")
+
+    async def picture_now(self) -> str:
+        """The mode the TV is using now, as an id from PICTURES."""
+        s = self.settings()
+        if not (self.paired and s["pictures"]):
+            raise TvError("Connect the TV again first, in Settings → TV.")
+        try:
+            async with self._brand()(s["host"], s["key"], pictures=True) as tv:
+                if await tv.power() == "off":
+                    raise TvError("The TV is off. Turn it on and try again.")
+                now = await tv.picture()
+        except Unreachable:
+            raise TvError("The TV isn't answering. Turn it on and try again.") from None
+        found = picture_id(now)
+        if not found:
+            raise TvError(f"The TV is using a picture mode Pixel Portal doesn't have ({now or 'unknown'}). Choose one from the list.")
+        return found
+
     async def _turn_off(self) -> str:
         s = self.settings()
         ours = next((i["app"] for i in s["inputs"] if i["id"] == s["input"]), "")
         try:
-            async with self._brand()(s["host"], s["key"]) as tv:
+            async with self._brand()(s["host"], s["key"], pictures=s["pictures"]) as tv:
                 if await tv.power() == "off":
                     return f"{s['name']} is off."
                 showing = ""
@@ -488,14 +593,16 @@ class TvControl:
         refused = 0
         while True:
             try:
-                async with self._brand()(s["host"], s["key"]) as tv:
+                async with self._brand()(s["host"], s["key"], pictures=s["pictures"]) as tv:
                     refused = 0
                     power = await tv.power()
                     if power != "off":
                         if power == "screen-off":
                             with contextlib.suppress(TvError):
                                 await tv.screen_on()
-                        return await self._to_input(tv, s, woken)
+                        text = await self._to_input(tv, s, woken)
+                        await self._set_picture(tv)
+                        return text
             except NotPaired:
                 refused += 1                       # a TV that's still starting refuses for a moment
                 if refused >= (8 if woken else 2):

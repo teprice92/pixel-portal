@@ -15,7 +15,7 @@ self-update must work **with no internet**.
     `health.py` the health page's checks (gathered by `Hub.health`); "Surprise me" is `Hub.surprise`,
     `backup.py` settings backup file (no TV key / upscaler password; restore checks every field),
     `switchcheck.py` why-won't-the-switch-answer check behind the Test button,
-    `tv.py` LG webOS TV: find, pair, Wake-on-LAN + change input after a console pick (`BRANDS` for more makes),
+    `tv.py` LG webOS TV: find, pair, Wake-on-LAN + change input + picture mode after a console pick (`BRANDS` for more makes),
     `scaler.py` upscalers: Morph 4K (HTTP) / RetroTINK 4K (USB serial), preset per console + remote (`KINDS` for more),
     `wifi.py` join Wi-Fi through nmcli (Pi's own screen only; goes back to the old network if the new one fails),
     `mocks.py` fake switch + fake Govee + fake LG TV + fake upscalers + fake nmcli

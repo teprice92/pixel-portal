@@ -143,6 +143,10 @@ its own, don't touch the TV, so it never turns on by surprise. If the TV turns o
 **Quick Start+** setting the other way, or connect the TV by network cable. If the TV gets a new address, connect it again (or
 reserve its address in your router).
 
+**A picture mode for each console:** tap ✎ on a console and choose its **TV picture**, such as Game or Cinema, or set the
+picture on the TV and press **Use the one on now**. A TV connected before this existed has to allow it once: the button is in the
+same place. LG has no official way to do this, so some models may refuse; leave those on **No change**.
+
 ## 6. Upscaler (Morph 4K or RetroTINK 4K)
 Optional. Pixel Portal can load a picture preset when you pick a console, and act as the upscaler's remote.
 Choose yours in **Settings → Upscaler**. A **Picture** button then appears at the bottom of the main screen: it

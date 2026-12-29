@@ -141,6 +141,10 @@ class FakeLgTv:
         self.wakes = 0
         self.prompts = 0
         self.asked: list[str] = []
+        self.picture = "normal"
+        self.takes = "direct"           # how it lets its picture mode be changed: direct | alert | never
+        self.allowed: set[str] = set()  # keys that came with permission for that
+        self._alert: dict | None = None
         self._server = None
 
     async def start(self, tls=None) -> "FakeLgTv":
@@ -215,6 +219,8 @@ class FakeLgTv:
                         if self.answer != "yes":
                             await reply("error", error="403 User denied access")
                             continue
+                        if "READ_SETTINGS" in p["manifest"]["permissions"]:
+                            self.allowed.add(self.key)
                     await reply("registered", {"client-key": self.key})
                     continue
                 uri = m["uri"].removeprefix("ssap://")
@@ -228,6 +234,18 @@ class FakeLgTv:
                     self.state = "Active Standby"
                 elif uri.endswith("getForegroundAppInfo"):
                     out["appId"] = self.showing
+                elif uri.startswith(("settings/", "system.notifications/")) and self.key not in self.allowed:
+                    await reply("error", error="401 insufficient permissions")
+                    continue
+                elif uri == "settings/getSystemSettings":
+                    out["settings"] = {"pictureMode": self.picture}
+                elif uri == "settings/setSystemSettings" and self.takes == "direct":
+                    self.picture = m["payload"]["settings"]["pictureMode"]
+                elif uri == "system.notifications/createAlert":
+                    self._alert, out["alertId"] = m["payload"]["onclose"]["params"], "alert-1"
+                elif uri == "system.notifications/closeAlert":
+                    if self.takes == "alert":
+                        self.picture = self._alert["settings"]["pictureMode"]
                 elif uri == "tv/getExternalInputList":
                     out["devices"] = self.INPUTS
                 elif uri == "system/getSystemInfo":

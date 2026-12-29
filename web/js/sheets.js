@@ -204,7 +204,7 @@ export function openEditor(index) {
     }
   }
   if (devices.length) s.body.append(field("Cube lights", lightBox));
-  s.body.append(...scalerFields(port));
+  s.body.append(...scalerFields(port), ...pictureFields(port));
   s.body.append(field("Notes", h("button", { class: "btn", onclick: () => openNotes(index) }, "📝 Open notes"),
     h("span", { class: "hint" }, "Controller pairing, button combos and so on. You can also hold the console's tile.")));
   s.body.append(field("Use this input", toggle(!port.hidden, (v) => { port.hidden = !v; }),
@@ -624,6 +624,37 @@ function nightFields() {
   draw(n.mode);
   return [field("Night mode", choice([["off", "Off"], ["auto", "On a schedule"], ["on", "On now"]], n.mode,
     (v) => { draw(v); put("night", { mode: v }); })), more];
+}
+
+// The TV's picture mode for one console. `port` is the editor's copy; it's saved with the rest.
+function pictureFields(port) {
+  const t = app.state.tv;
+  if (!t.paired || !t.enabled) return [];
+  const label = "TV picture";
+  if (!t.pictures) {
+    const ask = h("button", { class: "btn", onclick: async () => {
+      ask.disabled = true;
+      hint.textContent = "Look at the TV: choose Yes (or Accept) with its remote.";
+      try {
+        const r = await api("/api/tv/pair", { method: "POST", body: { host: t.host, name: t.name } });
+        if (r.ok) { row.replaceWith(...pictureFields(port)); return; }
+        hint.textContent = r.message;
+      } catch (e) { hint.textContent = e.message; }
+      ask.disabled = false;
+    } }, "Allow on the TV");
+    const hint = h("span", { class: "hint" }, "Give each console its own picture mode. The TV has to allow it once: turn it on, then press this.");
+    const row = field(label, ask, hint);
+    return [row];
+  }
+  const box = h("div", { class: "row pick-row" });
+  const draw = () => box.replaceChildren(...[[null, "No change"], ["game", "Game"], ["normal", "Standard"], ["vivid", "Vivid"], ["cinema", "Cinema"],
+    ["filmMaker", "Filmmaker"], ["expert1", "Expert (bright)"], ["expert2", "Expert (dark)"]].map(([v, text]) =>
+    h("button", { class: `btn${port.tv_picture === v ? " primary" : ""}`, onclick: () => { port.tv_picture = v; draw(); } }, text)));
+  draw();
+  return [field(label, box, h("button", { class: "btn", onclick: async () => {
+    try { port.tv_picture = (await api("/api/tv/picture")).picture; draw(); } catch (e) { toast(e.message, true); }
+  } }, "Use the one on now"),
+  h("span", { class: "hint" }, "Game reacts fastest to the controller. “No change” keeps whatever the last console used."))];
 }
 
 function doneFields() {

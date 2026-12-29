@@ -146,3 +146,71 @@ def test_secure_connection_with_the_tvs_own_certificate(tmp_path):
             assert await tv.power() == "on"
         await fake.stop()
     run(go())
+
+
+@pytest.mark.parametrize("takes", ["direct", "alert"])
+def test_picture_for_each_console(takes):
+    async def go():
+        fake, cfg, c, said = await _setup(showing="com.webos.app.hdmi1", takes=takes)
+        await c.pair("127.0.0.1", "Den TV")
+        assert c.state()["pictures"]
+        c.console_picked("game")
+        assert await c._task and fake.picture == "game" and said[-1] == ("Den TV is on HDMI 1.", False)
+        fake.picture = "hdrStandard"                        # an HDR picture has its own set of modes
+        c.console_picked("cinema")
+        assert await c._task and fake.picture == "hdrCinema" and await c.picture_now() == "cinema"
+        fake.asked.clear()
+        c.console_picked(None)
+        assert await c._task and fake.picture == "hdrCinema" and not [a for a in fake.asked if "ettings" in a]
+        c.console_picked("vivid")
+        first = c._task
+        await asyncio.sleep(.03)
+        c.console_picked("game")                            # changed your mind while it was busy
+        assert c._task is first and await first and fake.picture == "hdrGame"
+        await fake.stop()
+    run(go())
+
+
+def test_picture_picked_at_the_last_moment():
+    async def go():
+        fake, cfg, c, said = await _setup(showing="com.webos.app.hdmi1")
+        await c.pair("127.0.0.1")
+        tell = c.tell
+
+        async def slow(text, bad):
+            if c.wanted == "game":
+                c.console_picked("vivid")                   # while the first one is being announced
+            await tell(text, bad)
+        c.tell = slow
+        c.console_picked("game")
+        assert await c._task and fake.picture == "vivid"
+        await fake.stop()
+    run(go())
+
+
+def test_picture_refused():
+    async def go():
+        fake, cfg, c, said = await _setup(showing="com.webos.app.hdmi1", takes="never", picture="eco")
+        await c.pair("127.0.0.1")
+        c.console_picked("game")
+        assert not await c._task and "wouldn't change its picture mode" in said[-1][0]
+        with pytest.raises(tvmod.TvError, match="eco"):
+            await c.picture_now()
+        await fake.stop()
+    run(go())
+
+
+def test_tv_connected_before_pictures_existed():
+    async def go():
+        fake, cfg, c, _ = await _setup(showing="com.webos.app.hdmi1")
+        cfg.update(host="127.0.0.1", key=fake.key, name="Old", macs=["aa:bb:cc:00:11:22"], input="HDMI_1",
+                   inputs=[{"id": "HDMI_1", "label": "HDMI 1", "app": "com.webos.app.hdmi1"}])
+        c.console_picked("game")                            # still works, without a question or an error
+        assert await c._task and fake.picture == "normal" and not fake.prompts and not c.state()["pictures"]
+        await c.pair("127.0.0.1")
+        assert fake.prompts == 1 and cfg["name"] == "Old" and c.state()["pictures"]
+        c.console_picked("game")
+        assert await c._task and fake.picture == "game"
+        assert "READ_SETTINGS" not in tvmod.registration("k", False)["payload"]["manifest"]["permissions"]
+        await fake.stop()
+    run(go())

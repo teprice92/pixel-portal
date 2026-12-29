@@ -29,7 +29,7 @@ from .night import MODES as NIGHT_MODES, is_night, minutes as clock_minutes
 from .power import Backlight, Button, uptime
 from .scaler import BUTTONS, CLEAN, KINDS, RetroTink, ScalerControl, ScalerError, clean_host
 from .tesmart import TesmartSwitch
-from .tv import TvControl, TvError
+from .tv import PICTURES, TvControl, TvError
 from .wifi import Wifi, WifiError
 
 log = logging.getLogger("pixelportal")
@@ -214,7 +214,7 @@ class Hub:
         await self.set_screen(True)
         self.touch()
         await self.lights.apply(self.active)
-        self.tv.console_picked()
+        self.tv.console_picked(self.cfg.data["ports"][self.active - 1]["tv_picture"] if self.active else None)
         await self.broadcast()
 
     # ---- night mode ------------------------------------------------------
@@ -313,7 +313,7 @@ class Hub:
         await self.broadcast()
         await self.broadcast({"type": "selected", "port": index, "source": source, "client": client})
         asyncio.create_task(self.lights.apply(index))
-        self.tv.console_picked()
+        self.tv.console_picked(port["tv_picture"])
         self.scaler.console_picked(port)
 
     # ---- surprise me -----------------------------------------------------
@@ -714,6 +714,8 @@ async def update_port(index: int, body: dict = Body(...)):
         clean["hidden"] = bool(body["hidden"])
         if clean["hidden"] and all(p["hidden"] for i, p in enumerate(hub.cfg.data["ports"], start=1) if i != index):
             raise HTTPException(400, "Keep at least one input on.")
+    if "tv_picture" in body:
+        clean["tv_picture"] = body["tv_picture"] if body["tv_picture"] in list(PICTURES) else None
     if "direct" in body:
         clean["direct"] = bool(body["direct"])
     if isinstance(body.get("scaler"), dict):
@@ -724,7 +726,7 @@ async def update_port(index: int, body: dict = Body(...)):
             raise _err(exc, 400)
     hub.cfg.update_port(index - 1, clean)
     await hub.broadcast()
-    if set(clean) - {"notes"}:
+    if set(clean) - {"notes", "tv_picture"}:
         asyncio.create_task(hub.lights.apply(hub.active))
     if "name" in clean or "hidden" in clean:
         asyncio.create_task(hub.sync_alexa())
@@ -886,6 +888,15 @@ async def tv_test():
         return {"ok": False, "message": "Connect a TV first."}
     ok = await asyncio.shield(hub.tv.start())
     return {"ok": ok, "message": hub.tv.status}
+
+
+@app.get("/api/tv/picture")
+async def tv_picture():
+    """The picture mode the TV is using now, for "Use the one on now"."""
+    try:
+        return {"picture": await hub.tv.picture_now()}
+    except TvError as exc:
+        raise _err(exc, 400)
 
 
 @app.post("/api/tv/forget")

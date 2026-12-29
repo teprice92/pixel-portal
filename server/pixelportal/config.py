@@ -54,6 +54,7 @@ DEFAULTS: dict[str, Any] = {
             "hidden": False,
             "notes": [],            # [{"title", "text"}]: pairing steps, button combos... (clean_notes)
             "direct": False,        # True = plugged into the upscaler, not the HDMI switch
+            "tv_picture": None,     # the TV's picture mode, e.g. "game" (tv.PICTURES); None = leave it
             "scaler": {"morph": None, "retrotink": None},   # picture preset for each kind (scaler.py)
         }
         for i in range(NUM_PORTS)
@@ -78,6 +79,7 @@ DEFAULTS: dict[str, Any] = {
         "host": "",
         "name": "",
         "key": "",                  # from pairing; never sent to the screens
+        "pictures": False,          # paired with permission to read and change its picture mode
         "macs": [],                 # for Wake-on-LAN
         "inputs": [],               # [{"id": "HDMI_1", "label", "app"}] as the TV lists them
         "input": None,              # the one Pixel Portal is plugged into
