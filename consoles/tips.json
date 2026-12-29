@@ -1,0 +1,29 @@
+{
+  "about": "Ready-made lines for a console's notes (hold a tile). 'consoles' = only offered for these; none = for all. Combos depend on the mod, so each one can be edited after adding it.",
+  "sources": {
+    "BlueRetro": "https://github.com/darthcloud/BlueRetro/wiki",
+    "Nintendont": "https://github.com/FIX94/Nintendont",
+    "8BitDo manuals": "https://support.8bitdo.com",
+    "Open PS2 Loader": "https://github.com/FatBaldDad/RiptOPL",
+    "Dreamcast": "https://www.dreamcast-talk.com/forum/viewtopic.php?t=12624",
+    "Xbox": "https://www.xbmc4xbox.org.uk/forum/viewtopic.php?t=547",
+    "Xbox 360": "https://consolemods.org/wiki/Xbox_360:XeLL"
+  },
+  "tips": [
+    {"title": "Pair a PS4 or PS5 controller", "text": "Hold Share (Create on PS5) and the PS button until the light blinks fast."},
+    {"title": "Pair an Xbox controller", "text": "Turn it on with the Xbox button, then hold the small pair button on top until the logo blinks fast."},
+    {"title": "Pair a Switch Pro controller", "text": "Hold the small sync button on top until the lights run left and right."},
+    {"title": "Pair a Wii or Wii U Pro controller", "text": "Press the red Sync button."},
+    {"title": "Pair an 8BitDo controller", "text": "Hold Start + X to turn it on, then hold the pair button until the lights blink fast."},
+    {"title": "BlueRetro: pairing mode on or off", "text": "Hold L2 + R2 + Start, then press the right face button (Circle, or B on Xbox)."},
+    {"title": "BlueRetro: reset the console", "text": "Hold L2 + R2 + Start, then press the left face button (Square, or X on Xbox)."},
+    {"title": "BlueRetro: turn off or disconnect", "text": "Hold L2 + R2 + Start, then press the bottom face button (X, or A on Xbox)."},
+    {"consoles": ["gamecube", "wii"], "title": "Nintendont: leave the game", "text": "R + Z + B + D-pad Down."},
+    {"consoles": ["gamecube", "wii"], "title": "Nintendont: restart the game", "text": "R + Z + Start."},
+    {"consoles": ["gamecube"], "title": "Swiss: leave the game", "text": "R + Z + B + D-pad Down. In-game reset must be set up in Swiss first."},
+    {"consoles": ["ps2"], "title": "Open PS2 Loader: leave the game", "text": "Hold L1 + L2 + R1 + R2, then press Start + Select."},
+    {"consoles": ["dreamcast"], "title": "Back to the menu", "text": "Hold A + B + X + Y, then press Start. Some games need it twice."},
+    {"consoles": ["xbox"], "title": "Back to the dashboard", "text": "Left trigger + right trigger + Back + Black. Some mods use Start in place of Black."},
+    {"consoles": ["xbox360"], "title": "RGH: open XeLL", "text": "Turn the console on with the eject button."}
+  ]
+}

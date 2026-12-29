@@ -77,6 +77,7 @@ class Backlight:
         self.enabled = enabled   # False in mock mode: track the state, touch nothing
         self.on = True
         self.error: str | None = None
+        self._normal: dict[Path, int] = {}      # brightness to go back to after night mode
 
     def devices(self) -> list[Path]:
         try:
@@ -103,6 +104,28 @@ class Backlight:
                 self.error = f"can't switch {d.name}: {exc.strerror} (rerun deploy/install.sh)"
         if ok:
             self.error = None
+        return ok
+
+    def dim(self, pct: float | None) -> bool:
+        """Dim to `pct` % of full brightness; None = back to how it was. Returns True if it worked."""
+        ok = False
+        for d in self.devices() if self.enabled else []:
+            try:
+                if pct is None:
+                    if d in self._normal:
+                        (d / "brightness").write_text(str(self._normal[d]))
+                        del self._normal[d]
+                else:
+                    full = int((d / "max_brightness").read_text())
+                    want = max(1, round(full * max(1, min(100, pct)) / 100))
+                    if d not in self._normal:
+                        now = int((d / "brightness").read_text())
+                        # already this dark: most likely left dimmed by a crash, so go back to full
+                        self._normal[d] = now if now > want else full
+                    (d / "brightness").write_text(str(want))
+                ok = True
+            except (OSError, ValueError) as exc:
+                log.warning("can't dim %s: %s", d.name, exc)
         return ok
 
 

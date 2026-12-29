@@ -211,6 +211,9 @@ class LgWebOs:
     async def screen_on(self) -> None:
         await self.ask("com.webos.service.tvpower/power/turnOnScreen", {"standbyMode": "active"})
 
+    async def turn_off(self) -> None:
+        await self.ask("system/turnOff")
+
     async def show_input(self, input_id: str) -> None:
         await self.ask("tv/switchInput", {"inputId": input_id})
 
@@ -358,6 +361,7 @@ class TvControl:
         self.status, self.bad = "", False
         self.pairing = False
         self._task: asyncio.Task | None = None
+        self._leaving = False           # is that task turning the TV off?
         self.wake = wake
 
     @property
@@ -415,8 +419,24 @@ class TvControl:
             self.start()
 
     def start(self) -> asyncio.Task:
-        if not self._task or self._task.done():     # already on its way: every console uses the same TV input
-            self._task = asyncio.create_task(self._run())
+        if self._task and not self._task.done():
+            if not self._leaving:       # already on its way: every console uses the same TV input
+                return self._task
+            self._task.cancel()         # changed your mind about turning it off
+        self._leaving = False
+        self._task = asyncio.create_task(self._run(self._get_ready))
+        return self._task
+
+    def turn_off(self) -> asyncio.Task | None:
+        """Turn the TV off in the background, unless it's busy with something else, like Netflix."""
+        if not (self.settings()["enabled"] and self.paired):
+            return None
+        if self._task and not self._task.done():
+            if self._leaving:
+                return self._task
+            self._task.cancel()
+        self._leaving = True
+        self._task = asyncio.create_task(self._run(self._turn_off))
         return self._task
 
     async def stop(self) -> None:
@@ -428,9 +448,9 @@ class TvControl:
         self.status, self.bad = text, bad
         await self.tell(text, bad)
 
-    async def _run(self) -> bool:
+    async def _run(self, job: Callable[[], Awaitable[str]]) -> bool:
         try:
-            text = await self._get_ready()
+            text = await job()
             await self._say(text)
             return True
         except TvError as exc:
@@ -442,6 +462,24 @@ class TvControl:
             log.exception("tv control failed")
             await self._say("Something went wrong talking to the TV. Try again.", True)
         return False
+
+    async def _turn_off(self) -> str:
+        s = self.settings()
+        ours = next((i["app"] for i in s["inputs"] if i["id"] == s["input"]), "")
+        try:
+            async with self._brand()(s["host"], s["key"]) as tv:
+                if await tv.power() == "off":
+                    return f"{s['name']} is off."
+                showing = ""
+                with contextlib.suppress(TvError):
+                    showing = await tv.showing()
+                if ours and showing and showing != ours:
+                    return f"{s['name']} stayed on: it's showing something else."
+                with contextlib.suppress(Unreachable):      # it may hang up before it answers
+                    await tv.turn_off()
+        except Unreachable:
+            return f"{s['name']} is off."                   # an off TV doesn't answer
+        return f"Turning off {s['name']}."
 
     async def _get_ready(self) -> str:
         s = self.settings()

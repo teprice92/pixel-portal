@@ -2,9 +2,10 @@
 import { ThemeEngine } from "./theme-engine.js";
 import { pauseParticles, setParticles } from "./particles.js";
 import { configure as configureSound, themeSound } from "./sounds.js";
-import { $, $$, CLIENT_ID, api, h, toast } from "./ui.js";
+import { $, $$, CLIENT_ID, api, confirmDialog, h, toast } from "./ui.js";
 import { openEditor, openGames, openSettings, openThemes } from "./sheets.js";
 import { openScalerRemote } from "./scaler.js";
+import { openNotes } from "./notes.js";
 import { badgeEl, resolveStyle } from "./badges.js";
 import { enableDragScroll } from "./drag-scroll.js";
 
@@ -57,6 +58,7 @@ function renderGrid() {
     h("span", { class: "art" }, portBadge(p)),
     h("span", { class: "name display" }, p.name),
     h("span", { class: "badge-now" }, app.engine.current?.copy.selectedText || "Now playing"),
+    p.notes.length ? h("span", { class: "notes-btn", role: "button", "aria-label": `Notes for ${p.name}` }, h("i", {}, "📝")) : null,
     h("span", { class: "edit", role: "button", "aria-label": `Edit ${p.name}` }, "✎"));
     return tile;
   }));
@@ -76,6 +78,8 @@ function renderChrome() {
   const noLights = !devCount || !s.lights.enabled;
   for (const el of ["#lightModes", "#dock-bright", "#attractBtn", "#pillLights"]) $(el).hidden = noLights;
   $("#gamesBtn").hidden = !s.games.url;
+  // the backlight does the dimming if it can; otherwise a dark layer over the Pi's own screen
+  $("#night").style.opacity = ON_PI && s.night.active && !s.night.screen_dimmed ? Math.min(.85, 1 - s.night.screen / 100) : 0;
   $("#scalerBtn").hidden = s.scaler.kind === "none";
   const pill = (id, cls, title) => { const el = $(id); el.className = `pill ${cls}`; el.title = title; };
   pill("#pillSwitch", s.switch.online ? "ok" : "", s.switch.online ? `Switch online (${s.switch.host})` : `Switch offline: ${s.switch.error || "not connected"}`);
@@ -128,6 +132,20 @@ async function select(index) {
   }
 }
 
+// Finished playing: say what will happen first, since a stray tap would turn the TV off mid-game.
+async function donePlaying() {
+  const d = app.state.done;
+  const off = [
+    d.tv && app.state.tv.enabled && app.state.tv.paired && "the TV",
+    d.lights && app.state.lights.enabled && Object.keys(app.state.lights.devices).length && "the lights",
+    d.screen && (ON_PI ? "this screen" : "Pixel Portal's screen"),
+  ].filter(Boolean);
+  const text = off.length ? `Turns off ${off.join(", ").replace(/, ([^,]*)$/, " and $1")}. Turn off the console yourself.`
+    : "Nothing is set to turn off. Choose what in Settings → System.";
+  if (!await confirmDialog("Done playing?", text, { yes: "Turn off" })) return;
+  try { await api("/api/done", { method: "POST" }); } catch (e) { toast(e.message, true); }
+}
+
 async function setLights(values) {
   try { await api("/api/settings/lights", { method: "PUT", body: values }); }
   catch (e) { toast(e.message, true); }
@@ -138,17 +156,19 @@ function wireDock() {
     const tile = e.target.closest(".tile");
     if (!tile) return;
     const index = Number(tile.dataset.port);
-    if (e.target.closest(".edit")) { themeSound(app.engine.current, "tap"); openEditor(index); }
+    if (e.target.closest(".notes-btn")) { themeSound(app.engine.current, "tap"); openNotes(index, openEditor); }
+    else if (e.target.closest(".edit")) { themeSound(app.engine.current, "tap"); openEditor(index); }
     else select(index);
   });
-  // long-press a tile also opens its editor
+  // hold a tile for its notes
   let pressTimer = 0;
   $("#grid").addEventListener("pointerdown", (e) => {
+    pressTimer = 0;       // the last hold may have ended on the notes sheet, without a click here
     const tile = e.target.closest(".tile");
-    if (!tile || e.target.closest(".edit")) return;
+    if (!tile || e.target.closest(".edit, .notes-btn")) return;
     pressTimer = setTimeout(() => {
       pressTimer = -1;
-      openEditor(Number(tile.dataset.port));
+      openNotes(Number(tile.dataset.port), openEditor);
     }, 800);
   });
   const cancel = () => { if (pressTimer > 0) clearTimeout(pressTimer); };
@@ -169,6 +189,7 @@ function wireDock() {
   $("#brightBtn").addEventListener("click", () => bump(15));
   $("#attractBtn").addEventListener("click", () => api("/api/lights/attract", { method: "POST", body: { on: !app.state.attract } }));
   $("#scalerBtn").addEventListener("click", () => { themeSound(app.engine.current, "tap"); openScalerRemote(); });
+  $("#doneBtn").addEventListener("click", () => { themeSound(app.engine.current, "tap"); donePlaying(); });
   $("#gamesBtn").addEventListener("click", () => { themeSound(app.engine.current, "tap"); openGames(); });
   $("#themeBtn").addEventListener("click", () => { themeSound(app.engine.current, "tap"); openThemes(); });
   $("#settingsBtn").addEventListener("click", () => { themeSound(app.engine.current, "tap"); openSettings(); });
@@ -186,7 +207,7 @@ function connect() {
       const themeChanged = !app.state || app.state.ui.theme !== msg.ui.theme;
       app.state = msg;
       setPerformance(msg.ui.performance || "auto");
-      configureSound(msg.ui);
+      configureSound({ ...msg.ui, sounds: msg.ui.sounds && !(msg.night.active && msg.night.quiet) });
       if (themeChanged) applyTheme(msg.ui.theme); else render();
       showScreenOff(!msg.power.screen_on);
       if (msg.safe_mode && !safeWarned) {
@@ -204,6 +225,8 @@ function connect() {
       themeSound(app.engine.current, "select");
       toast(`${msg.source === "alexa" ? "Alexa: " : ""}${app.engine.current.copy.switchVerb} ${port.name}`);
       wakeScreen();
+    } else if (msg.type === "done") {
+      toast(msg.source === "alexa" ? "Alexa: done playing" : "Done playing. See you next time!");
     } else if (msg.type === "tv") {
       toast(msg.bad ? "The TV didn't follow. See Settings → TV." : msg.message, msg.bad);
     } else if (msg.type === "scaler") {

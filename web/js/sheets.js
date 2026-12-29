@@ -2,6 +2,7 @@
 import { LOW_END, ON_PI, app, applyTheme, badgeStyle, portBadge, portColor } from "./app.js";
 import { MODERN, PICTURES, badgeEl } from "./badges.js";
 import { textField } from "./keyboard.js";
+import { openNotes } from "./notes.js";
 import { scalerFields, scalerPage } from "./scaler.js";
 import { wifiPage } from "./wifi.js";
 import { themeSound } from "./sounds.js";
@@ -81,6 +82,7 @@ export function openThemes() {
 // ---------------------------------------------------------------- editor
 export function openEditor(index) {
   const port = structuredClone(app.state.ports[index - 1]);
+  delete port.notes;      // saved on their own page
   const s = sheet({
     title: `Input ${index}`,
     footer: [
@@ -203,6 +205,8 @@ export function openEditor(index) {
   }
   if (devices.length) s.body.append(field("Cube lights", lightBox));
   s.body.append(...scalerFields(port));
+  s.body.append(field("Notes", h("button", { class: "btn", onclick: () => openNotes(index) }, "📝 Open notes"),
+    h("span", { class: "hint" }, "Controller pairing, button combos and so on. You can also hold the console's tile.")));
   s.body.append(field("Use this input", toggle(!port.hidden, (v) => { port.hidden = !v; }),
     h("span", { class: "hint" }, "Off: it disappears from the main screen and Alexa. Turn it back on in Settings → Switch.")));
 }
@@ -424,6 +428,7 @@ const PAGES = {
         h("span", { class: "hint" }, "Pixel Portal's own beeps. The Pi's overall volume is under System.")),
       field("Screensaver after", stepper(ui.screensaver_minutes, { min: 0, max: 60, step: 1, suffix: " min" }, debounce((v) => put("ui", { screensaver_minutes: v }))),
         h("span", { class: "hint" }, "0 = never. Only on the Pi's own screen, not on phones.")),
+      ...nightFields(),
       field("Badge style", badgePicker(ui.badge_style || "theme")),
       field("Grid columns", stepper(ui.columns, { min: 2, max: 4, step: 1 }, debounce((v) => put("ui", { columns: v })))),
       field("Games app", textField(app.state.games.url, { title: "Web address", max: 300, lower: true }, (v) => put("games", { url: v })),
@@ -486,6 +491,7 @@ const PAGES = {
         "Lights, Alexa and phones keep working. To come back, double-tap the Pixel Portal icon on the desktop, or restart the Pi.",
         "/api/system/desktop", "Exit"))] : []),
       field("Backup", backupRow(msg)),
+      ...doneFields(),
       ...powerFields(),
       field("Raspberry Pi", h("div", { class: "row" },
         action("⏻ Reboot Pi", "", "Reboot the Pi?", "The screen goes dark for about a minute while it restarts.", "/api/system/reboot", "Reboot"),
@@ -565,6 +571,41 @@ function choice(options, current, onpick) {
   return el;
 }
 
+// "22:30" <-> steps of 15 minutes, shown the way this device writes the time
+function clockStepper(value, onchange) {
+  const [hh, mm] = value.split(":").map(Number);
+  return stepper(hh * 60 + mm, { min: 0, max: 1425, step: 15, wrap: true,
+    show: (v) => new Date(2000, 0, 1, 0, v).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) },
+  debounce((v) => onchange(`${String(Math.floor(v / 60)).padStart(2, "0")}:${String(v % 60).padStart(2, "0")}`), 500));
+}
+
+function nightFields() {
+  const n = app.state.night;
+  const more = h("div");
+  const times = h("div");
+  const draw = (mode) => { more.hidden = mode === "off"; times.hidden = mode !== "auto"; };
+  times.append(field("Night starts", clockStepper(n.start, (v) => put("night", { start: v }))),
+    field("Night ends", clockStepper(n.end, (v) => put("night", { end: v })),
+      h("span", { class: "hint" }, "Goes by the clock at the top of the main screen.")));
+  more.append(times,
+    field("Screen at night", stepper(n.screen, { min: 5, max: 100, step: 5, suffix: "%" }, debounce((v) => put("night", { screen: v }))),
+      h("span", { class: "hint" }, "The Pi's own screen, not phones.")),
+    field("Lights at night", stepper(n.lights, { min: 5, max: 100, step: 5, suffix: "%" }, debounce((v) => put("night", { lights: v }))),
+      h("span", { class: "hint" }, "Of their usual brightness. The attract rainbow waits until morning.")),
+    field("Quiet at night", toggle(n.quiet, (v) => put("night", { quiet: v })),
+      h("span", { class: "hint" }, "No menu sounds and no beep from the HDMI switch.")));
+  draw(n.mode);
+  return [field("Night mode", choice([["off", "Off"], ["auto", "On a schedule"], ["on", "On now"]], n.mode,
+    (v) => { draw(v); put("night", { mode: v }); })), more];
+}
+
+function doneFields() {
+  const d = app.state.done;
+  const row = (key, label) => h("span", { class: "row" }, toggle(d[key], (v) => put("done", { [key]: v })), label);
+  return [field("Done button turns off", row("tv", "TV"), row("lights", "Lights"), row("screen", "Pi's screen"),
+    h("span", { class: "hint" }, "Also “Alexa, turn off Pixel Portal”. The TV stays on if it's showing something else, like Netflix."))];
+}
+
 function powerFields() {
   const p = app.state.power;
   const status = app.state.safe_mode ? "Off: Pixel Portal is in safe mode after failed starts."
@@ -575,7 +616,7 @@ function powerFields() {
   return [
     field("Power button", toggle(p.button, (v) => put("power", { button: v })),
       h("span", { class: "hint" }, status, p.backlight_error ? ` Screen off: ${p.backlight_error}.` : "")),
-    field("Short press", choice([["screen", "Screen off / on"], ["none", "Nothing"]], p.short_press,
+    field("Short press", choice([["screen", "Screen off / on"], ["done", "Done playing"], ["none", "Nothing"]], p.short_press,
       (v) => put("power", { short_press: v }))),
     field("Press and hold", choice([["shutdown", "Shut down"], ["reboot", "Restart"], ["none", "Nothing"]], p.hold_action,
       (v) => put("power", { hold_action: v })),

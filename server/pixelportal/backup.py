@@ -14,7 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from .config import DEFAULTS, _deep_merge, _migrate
+from .config import DEFAULTS, _deep_merge, _migrate, clean_notes
 
 APP = "pixel-portal"
 FORMAT = 1
@@ -62,6 +62,8 @@ def _clean(raw: dict, defaults: dict) -> dict:
             value = {str(i): d for i, d in value.items() if isinstance(d, dict)}
         elif key == "inputs":
             value = [i for i in value if isinstance(i, dict) and "id" in i]
+        elif key == "notes":
+            value = clean_notes(value)
         elif isinstance(default, list):
             value = [v for v in value if isinstance(v, str)]
         elif isinstance(default, dict):

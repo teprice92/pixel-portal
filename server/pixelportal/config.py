@@ -52,6 +52,7 @@ DEFAULTS: dict[str, Any] = {
             "color": None,          # light/glow color; None = console's default color
             "lights": [],           # Govee device ids lighting this cube
             "hidden": False,
+            "notes": [],            # [{"title", "text"}]: pairing steps, button combos... (clean_notes)
             "direct": False,        # True = plugged into the upscaler, not the HDMI switch
             "scaler": {"morph": None, "retrotink": None},   # picture preset for each kind (scaler.py)
         }
@@ -103,6 +104,19 @@ DEFAULTS: dict[str, Any] = {
         # A games list app: phones open it, the Pi's own screen shows a QR code. "" = no button
         "url": "https://pour-decisions-sepia.vercel.app/",
     },
+    "done": {                       # what the Done button (and "Alexa, turn off Pixel Portal") turns off
+        "tv": True,
+        "lights": True,
+        "screen": True,
+    },
+    "night": {                      # night.py
+        "mode": "off",              # off | auto (from start to end) | on (now)
+        "start": "22:00",
+        "end": "07:00",
+        "screen": 30,               # % of the Pi's screen brightness
+        "lights": 40,               # % of the usual light brightness
+        "quiet": True,              # no menu sounds, no beep from the switch
+    },
     "system": {
         "update_remote": "origin",
         "update_branch": "main",
@@ -139,6 +153,21 @@ def _migrate(cfg: dict) -> dict:
             cfg["games"]["url"] = DEFAULTS["games"]["url"]
         cfg["version"] = 2
     return cfg
+
+
+MAX_NOTES, NOTE_TITLE, NOTE_TEXT = 20, 60, 240
+
+
+def clean_notes(notes: Any) -> list[dict]:
+    """A console's notes: short lines of text, with the empty ones left out."""
+    out = []
+    for n in notes if isinstance(notes, list) else []:
+        if not isinstance(n, dict):
+            continue
+        title, text = (" ".join(str(n.get(k) or "").split())[:size] for k, size in (("title", NOTE_TITLE), ("text", NOTE_TEXT)))
+        if title or text:
+            out.append({"title": title, "text": text})
+    return out[:MAX_NOTES]
 
 
 class Config:

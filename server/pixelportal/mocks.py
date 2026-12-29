@@ -224,6 +224,8 @@ class FakeLgTv:
                     out["state"] = self.state
                 elif uri.endswith("turnOnScreen"):
                     self.state = "Active"
+                elif uri == "system/turnOff":
+                    self.state = "Active Standby"
                 elif uri.endswith("getForegroundAppInfo"):
                     out["appId"] = self.showing
                 elif uri == "tv/getExternalInputList":

@@ -89,11 +89,13 @@ export function toggle(on, onchange) {
   return el;
 }
 
-export function stepper(value, { min = 0, max = 100, step = 5, suffix = "" }, onchange) {
-  const out = h("output", {}, `${value}${suffix}`);
+/** show: turns the number into text. wrap: going past one end continues at the other. */
+export function stepper(value, { min = 0, max = 100, step = 5, suffix = "", show = (v) => `${v}${suffix}`, wrap = false }, onchange) {
+  const out = h("output", {}, show(value));
   const set = (d) => {
-    value = Math.max(min, Math.min(max, value + d));
-    out.textContent = `${value}${suffix}`;
+    const next = value + d;
+    value = wrap && next > max ? min : wrap && next < min ? max : Math.max(min, Math.min(max, next));
+    out.textContent = show(value);
     onchange(value);
   };
   return h("div", { class: "stepper" },

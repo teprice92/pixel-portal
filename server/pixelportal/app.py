@@ -19,11 +19,12 @@ from fastapi.staticfiles import StaticFiles
 from . import backup, netinfo, safety, switchcheck, system
 from .audio import Volume
 from .alexa import AlexaHub, VirtualDevice
-from .config import CONSOLES_DIR, NUM_PORTS, THEMES_DIR, UPLOADS_DIR, WEB_DIR, Config
+from .config import CONSOLES_DIR, NUM_PORTS, THEMES_DIR, UPLOADS_DIR, WEB_DIR, Config, clean_notes
 from .govee import GoveeLan
 from .govee import MAX_SEGMENTS
 from .lights import MODES, LightEngine, parse_target
 from .mocks import FakeLgTv, FakeMorph, FakeNmcli, FakeTesmartServer, FakeTink, MockGovee
+from .night import MODES as NIGHT_MODES, is_night, minutes as clock_minutes
 from .power import Backlight, Button
 from .scaler import BUTTONS, CLEAN, KINDS, RetroTink, ScalerControl, ScalerError, clean_host
 from .tesmart import TesmartSwitch
@@ -37,7 +38,7 @@ SAFE = os.environ.get("PIXELPORTAL_SAFE") == "1"   # set by safety.begin() after
 POUR_IDS = {"atari2600": "atari", "gameboy": "gb", "gamecube": "gc", "xbox360": "x360"}
 ALLOWED_UPLOADS = {"png", "jpg", "jpeg", "webp", "gif", "svg"}
 HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
-SHORT_PRESS = ("screen", "none")
+SHORT_PRESS = ("screen", "done", "none")
 HOLD_ACTIONS = ("shutdown", "reboot", "none")
 PERFORMANCE = ("auto", "lite", "full")
 
@@ -45,6 +46,13 @@ PERFORMANCE = ("auto", "lite", "full")
 def load_casings() -> list[dict]:
     try:
         return json.loads((CONSOLES_DIR / "casings.json").read_text(encoding="utf-8"))["casings"]
+    except (OSError, ValueError, KeyError):
+        return []
+
+
+def load_tips() -> list[dict]:
+    try:
+        return json.loads((CONSOLES_DIR / "tips.json").read_text(encoding="utf-8"))["tips"]
     except (OSError, ValueError, KeyError):
         return []
 
@@ -102,6 +110,9 @@ class Hub:
         self.backlight = Backlight(enabled=not MOCK)
         self.volume = Volume(fake=MOCK)
         self.screen_on = True
+        self.night = False
+        self.screen_dimmed = False              # by the backlight; if it can't, the page dims itself
+        self.beep_sent: bool | None = None      # what night mode last told the switch
         self.button = Button(self.button_short, self.button_hold, self.button_holding,
                              lambda: self.cfg.data["power"]["hold_seconds"])
 
@@ -147,6 +158,9 @@ class Hub:
             "scaler": self.scaler.state(),
             "ui": d["ui"],
             "games": {**d["games"], "link": self.games_link()},
+            "done": d["done"],
+            "asleep": self.lights.asleep,
+            "night": {**d["night"], "active": self.night, "screen_dimmed": self.screen_dimmed},
             "system": d["system"],
             "power": {**d["power"], "screen_on": self.screen_on, "button_found": bool(self.button.device),
                       "button_problem": self.button.problem,
@@ -174,6 +188,70 @@ class Hub:
             self.touch()
         await self.broadcast()
 
+    async def done(self, source: str = "touch", client: str | None = None) -> None:
+        """Finished playing: TV, lights and the Pi's screen off. Picking a console turns it all back on.
+        The consoles and the switch are left alone."""
+        want = self.cfg.data["done"]
+        if want["lights"]:
+            self.lights.asleep = True
+            await self.lights.apply(self.active)
+        if want["tv"]:
+            self.tv.turn_off()
+        await self.broadcast({"type": "done", "source": source, "client": client})
+        if want["screen"]:
+            await self.set_screen(False)
+        await self.broadcast()
+
+    async def wake(self) -> None:
+        """The opposite of done(), without changing console."""
+        self.lights.asleep = False
+        await self.set_screen(True)
+        self.touch()
+        await self.lights.apply(self.active)
+        self.tv.console_picked()
+        await self.broadcast()
+
+    # ---- night mode ------------------------------------------------------
+    async def apply_night(self) -> None:
+        """Make the screen, lights and switch match the settings and the clock. Safe to call any time."""
+        cfg = self.cfg.data["night"]
+        was = (self.night, self.screen_dimmed)
+        self.night = is_night(cfg)
+        dimmed = await asyncio.to_thread(self.backlight.dim, self._setting("night", "screen", 30, 5) if self.night else None)
+        self.screen_dimmed = self.night and dimmed
+        level = min(100, self._setting("night", "lights", 40, 1)) if self.night else 100
+        if level != self.lights.level:
+            self.lights.level = level
+            if self.lights.used:
+                await self.lights.apply(self.active)
+        if (self.night, self.screen_dimmed) != was:
+            await self.broadcast()
+        await self.night_beep()
+
+    async def night_beep(self) -> None:
+        """No beeps from the switch at night. Only speaks up when that changes something, and tries
+        again next time if the switch isn't answering."""
+        cfg = self.cfg.data["night"]
+        want = bool(self.cfg.data["switch"]["buzzer"]) and not (self.night and cfg["quiet"])
+        if self.beep_sent is None and cfg["mode"] == "off":
+            return
+        if want != self.beep_sent and self.switch.connected:
+            try:
+                await self.switch.set_buzzer(want)
+                self.beep_sent = want
+            except Exception as exc:  # noqa: BLE001
+                log.debug("beep setting not sent: %r", exc)
+
+    async def night_loop(self) -> None:
+        while True:
+            try:
+                await self.apply_night()
+            except asyncio.CancelledError:
+                raise
+            except Exception:  # noqa: BLE001
+                log.exception("night mode failed")
+            await asyncio.sleep(15)
+
     # ---- power button ----------------------------------------------------
     async def button_short(self) -> None:
         p = self.cfg.data["power"]
@@ -181,6 +259,8 @@ class Hub:
             return
         if p["short_press"] == "screen":
             await self.set_screen(not self.screen_on)
+        elif p["short_press"] == "done":
+            await (self.done("button") if self.screen_on else self.set_screen(True))
 
     async def button_holding(self, holding: bool, seconds_left: float) -> None:
         p = self.cfg.data["power"]
@@ -220,6 +300,7 @@ class Hub:
                 raise
             self.switch_input = index
         self.active = index
+        self.lights.asleep = False
         await self.broadcast()
         await self.broadcast({"type": "selected", "port": index, "source": source, "client": client})
         asyncio.create_task(self.lights.apply(index))
@@ -256,7 +337,12 @@ class Hub:
 
             devs.append(VirtualDevice(f"port{i}", name, base + i, on_change, lambda i=i: self.active == i))
         if a.get("extra_devices"):
+            async def portal_change(on: bool) -> None:
+                await (self.wake() if on else self.done("alexa"))
+
             async def lights_change(on: bool) -> None:
+                if on:
+                    self.lights.asleep = False
                 self.cfg.update_section("lights", {"enabled": on})
                 await self.lights.apply(self.active)
                 await self.broadcast()
@@ -272,6 +358,8 @@ class Hub:
                                       lambda: bool(self.cfg.data["lights"]["enabled"])))
             devs.append(VirtualDevice("attract", "Attract Mode", base + 21, attract_change,
                                       lambda: self.lights.attract_running))
+            devs.append(VirtualDevice("portal", "Pixel Portal", base + 22, portal_change,
+                                      lambda: self.screen_on and not self.lights.asleep))
         await self.alexa.sync(devs)
 
     # ---- background loops ----------------------------------------------
@@ -334,7 +422,7 @@ class Hub:
             await asyncio.sleep(15)
             try:
                 minutes = self._setting("lights", "attract_minutes", 0)
-                if minutes and not self.lights.attract_running and time.monotonic() - self.last_activity > minutes * 60:
+                if minutes and not self.night and not self.lights.asleep and not self.lights.attract_running and time.monotonic() - self.last_activity > minutes * 60:
                     self.lights.start_attract()
                     await self.broadcast()
             except asyncio.CancelledError:
@@ -366,6 +454,7 @@ class Hub:
                 for i, port in enumerate(self.cfg.data["ports"]):
                     port["lights"] = [f"{strip}#{3 * i + k}" for k in (1, 2, 3)]
         self.tasks += [asyncio.create_task(self.poll_loop()), asyncio.create_task(self.idle_loop()),
+                       asyncio.create_task(self.night_loop()),
                        asyncio.create_task(self.alexa_loop())]
         if not MOCK and not SAFE:
             try:
@@ -384,6 +473,8 @@ class Hub:
         if not self.screen_on:
             with contextlib.suppress(Exception):
                 self.backlight.set(True)   # never leave the screen dark across a restart
+        with contextlib.suppress(Exception):
+            self.backlight.dim(None)
         steps = [self.button.stop(), self.lights.stop_attract(), self.alexa.stop(), self.switch.close(), self.govee.close(),
                  self.tv.stop(), self.scaler.stop()]
         if self.fake_switch:
@@ -459,6 +550,13 @@ async def screen(body: dict = Body(default={})):
     return {"screen_on": hub.screen_on, "backlight_error": hub.backlight.error}
 
 
+@app.post("/api/done")
+async def done(request: Request):
+    """Finished playing: turn off what Settings → System → Done button lists."""
+    await hub.done(client=request.headers.get("x-client-id"))
+    return {"ok": True}
+
+
 @app.post("/api/button")
 async def button(body: dict = Body(...)):
     """Simulate the power button: {"press": "short"} or {"press": "hold"} (runs the hold action!)."""
@@ -481,6 +579,8 @@ async def update_port(index: int, body: dict = Body(...)):
         clean["name"] = str(body["name"])[:24].strip() or f"Input {index}"
     if "console" in body:
         clean["console"] = body["console"] if body["console"] in hub.consoles or body["console"] is None else None
+    if "notes" in body:
+        clean["notes"] = clean_notes(body["notes"])
     if "casing" in body:
         clean["casing"] = body["casing"] if body["casing"] in hub.casings else None
     if "image" in body:
@@ -512,7 +612,8 @@ async def update_port(index: int, body: dict = Body(...)):
             raise _err(exc, 400)
     hub.cfg.update_port(index - 1, clean)
     await hub.broadcast()
-    asyncio.create_task(hub.lights.apply(hub.active))
+    if set(clean) - {"notes"}:
+        asyncio.create_task(hub.lights.apply(hub.active))
     if "name" in clean or "hidden" in clean:
         asyncio.create_task(hub.sync_alexa())
     return hub.cfg.data["ports"][index - 1]
@@ -538,7 +639,7 @@ async def upload(body: dict = Body(...)):
 # ---- settings ------------------------------------------------------------
 @app.put("/api/settings/{section}")
 async def update_settings(section: str, body: dict = Body(...)):
-    if section not in ("switch", "lights", "alexa", "ui", "games", "system", "power", "tv", "scaler"):
+    if section not in ("switch", "lights", "alexa", "ui", "games", "system", "power", "tv", "scaler", "done", "night"):
         raise HTTPException(404)
     if section == "scaler":
         body.pop("serial", None)    # set by finding it
@@ -559,6 +660,19 @@ async def update_settings(section: str, body: dict = Body(...)):
         body = {k: v for k, v in body.items() if k in ("enabled", "input")}
         if "input" in body and body["input"] not in [i["id"] for i in hub.cfg.data["tv"]["inputs"]]:
             raise HTTPException(400, "That TV has no such input")
+    if section == "done":
+        body = {k: bool(v) for k, v in body.items()}
+    if section == "night":
+        if body.get("mode", "off") not in NIGHT_MODES or any(k in body and clock_minutes(body[k]) is None for k in ("start", "end")):
+            raise HTTPException(400, "bad night mode setting")
+        for k in ("screen", "lights"):
+            if k in body:
+                try:
+                    body[k] = max(5, min(100, int(body[k])))
+                except (TypeError, ValueError):
+                    raise HTTPException(400, "bad brightness") from None
+        if "quiet" in body:
+            body["quiet"] = bool(body["quiet"])
     if section == "games" and "url" in body:
         url = str(body["url"] or "").strip()
         if url and "://" not in url:
@@ -588,7 +702,13 @@ async def update_settings(section: str, body: dict = Body(...)):
             hub.switch.configure(sw["host"], int(sw["port"]), bool(sw["response_zero_based"]))
         if "buzzer" in body:
             with contextlib.suppress(Exception):
-                await hub.switch.set_buzzer(bool(body["buzzer"]))
+                on = bool(body["buzzer"]) and not (hub.night and hub.cfg.data["night"]["quiet"])
+                await hub.switch.set_buzzer(on)
+                hub.beep_sent = on
+    if section == "night":
+        await hub.apply_night()
+    if section == "lights" and {"mode", "enabled", "brightness"} & set(body):
+        hub.lights.asleep = False       # someone wants light again after Done
     if section == "lights":
         asyncio.create_task(hub.lights.apply(hub.active))
     if section == "alexa":
@@ -798,6 +918,11 @@ async def consoles():
     return list(hub.consoles.values())
 
 
+@app.get("/api/tips")
+async def tips():
+    return load_tips()
+
+
 @app.get("/api/badge-styles")
 async def badge_styles():
     root = CONSOLES_DIR / "badges"
@@ -962,6 +1087,8 @@ async def sys_reset(body: dict = Body(...)):
     if body.get("confirm") != "RESET":
         raise HTTPException(400, "Send {\"confirm\": \"RESET\"}")
     hub.cfg.reset()
+    hub.lights.asleep = False
+    await hub.apply_night()
     await hub.lights.apply(hub.active, force=True)
     asyncio.create_task(hub.sync_alexa())
     await hub.broadcast()

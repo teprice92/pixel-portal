@@ -164,7 +164,7 @@ also changes the input. There are 8 tiles in all, shared between both kinds.
 
 ## 7. Alexa
 *Settings → Alexa* must be on. Say **"Alexa, discover devices."** Each console appears as a smart plug
-named after its tile, plus **Game Lights** and **Attract Mode**. Then:
+named after its tile, plus **Game Lights**, **Attract Mode** and **Pixel Portal** (off = done playing). Then:
 "Alexa, turn on GameCube" · "Alexa, turn off game lights" · "Alexa, turn on attract mode".
 Renamed a console? Discover again. Tip: Alexa Routines give you custom phrases ("Alexa, it's Mario time" → turn on N64).
 
@@ -185,6 +185,21 @@ and the upscaler's password aren't in the file: on a new card, connect the TV ag
 Opens [Pour Decisions](https://github.com/teprice92/pour-decisions) on a phone, on the games of the console that's on; on the Pi's own screen it shows a QR code,
 because the lists are kept on the phone. Change or remove the address under *Settings → Display → Games app*.
 
+## Done playing
+**🌙 Done** turns off the TV, the lights and the Pi's screen in one go. Picking a console turns them all back on. The
+consoles stay on: turn those off yourself. An LG TV that's showing something else, like Netflix, is left on.
+"Alexa, turn off Pixel Portal" does the same (discover devices again once). Choose what it turns off under
+*Settings → System*, where the power button's short press can be set to do it too.
+
+## Night mode
+*Settings → Display → Night mode*: on a schedule (say 10 PM to 7 AM) or right now. It dims the Pi's screen and the
+lights, and turns off the menu sounds and the HDMI switch's beep.
+
+## Notes for each console
+Hold a console's tile to keep notes on it: how to pair a controller, the buttons that open a mod's menu, and so on.
+**Add note** has ready-made ones to start from (`consoles/tips.json`). Combos differ between mods, so try each one once
+and change the note if yours is different. A tile with notes shows 📝.
+
 ## Volume
 *Settings → System → Pi volume* sets the Pi's own output volume and mute (whatever the TV or speaker
 hears). It works with PipeWire (Raspberry Pi OS Bookworm desktop) or plain ALSA.
@@ -195,7 +210,7 @@ A momentary push button between **GPIO3 (header pin 5)** and **ground (pin 9)**,
 
 | Press | Does |
 |---|---|
-| Short press | Screen off / on (the backlight goes off; Pixel Portal, Alexa and the lights keep running) |
+| Short press | Screen off / on (the backlight goes off; Pixel Portal, Alexa and the lights keep running). Can be Done playing instead |
 | Hold 3 s | Shuts down cleanly. The screen shows a countdown: let go to cancel |
 | Press while it's shut down | Turns the Pi back on (Pi 3 and 4; on a Pi 5 use its own power button) |
 

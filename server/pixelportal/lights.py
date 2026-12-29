@@ -11,6 +11,8 @@ Modes (``config.lights.mode``):
   match      every cube shows the selected console's color
   off        all lights off
 Attract mode (idle) cycles a rainbow chase across the cubes.
+``LightEngine.asleep`` (Done button) keeps everything off until a console is picked;
+``LightEngine.level`` (night mode) dims everything.
 """
 from __future__ import annotations
 
@@ -101,10 +103,29 @@ class LightEngine:
         self._segs: dict[str, dict[int, str]] = {}  # device -> {segment: color}
         self._attract_task: asyncio.Task | None = None
         self._apply_lock = asyncio.Lock()
+        self.asleep = False
+        self.level = 100
 
     @property
     def attract_running(self) -> bool:
         return self._attract_task is not None and not self._attract_task.done()
+
+    def _cfg(self) -> dict:
+        """The settings as they count right now: dimmed at night, off when asleep."""
+        cfg = self.get_cfg()
+        if self.level >= 100 and not self.asleep:
+            return cfg
+        lights = dict(cfg["lights"])
+        for key in ("brightness", "dim_brightness"):
+            lights[key] = max(1, round(lights[key] * self.level / 100))
+        if self.asleep:
+            lights["enabled"] = False
+        return {**cfg, "lights": lights}
+
+    @property
+    def used(self) -> bool:
+        """Has anything been sent yet? (Night mode dims lights that are on, it doesn't turn them on.)"""
+        return bool(self._sent) or self.attract_running
 
     def _ip(self, dev_id: str) -> str | None:
         dev = self.get_cfg()["lights"]["devices"].get(dev_id)
@@ -151,7 +172,7 @@ class LightEngine:
         prev.update(changed)
 
     async def _apply_wanted(self, wanted: dict[str, dict], force: bool = False) -> None:
-        cfg = self.get_cfg()["lights"]
+        cfg = self._cfg()["lights"]
         jobs = []
         for dev, cmd in device_commands(wanted, cfg["brightness"]).items():
             if cmd["segments"]:
@@ -173,7 +194,7 @@ class LightEngine:
         await self.stop_attract()
         try:
             async with self._apply_lock:
-                await self._apply_wanted(plan(self.get_cfg(), active, self.port_color), force)
+                await self._apply_wanted(plan(self._cfg(), active, self.port_color), force)
         except Exception:  # noqa: BLE001
             log.exception("updating the lights failed")
 
@@ -204,6 +225,7 @@ class LightEngine:
         self._segs.pop(dev_id, None)
 
     def start_attract(self) -> None:
+        self.asleep = False
         if not self.attract_running:
             self._attract_task = asyncio.create_task(self._attract())
 
@@ -221,7 +243,7 @@ class LightEngine:
         step = 0
         try:
             while True:
-                cfg = self.get_cfg()
+                cfg = self._cfg()
                 if not cfg["lights"].get("enabled", True):
                     return
                 wanted = {}
