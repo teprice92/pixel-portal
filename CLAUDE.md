@@ -21,7 +21,7 @@ self-update must work **with no internet**.
     `mocks.py` fake switch + fake Govee + fake LG TV + fake upscalers + fake nmcli
 - `web/` — vanilla HTML/CSS/ES-modules, **no build step**. `js/app.js` main grid,
   `js/sheets.js` theme picker / console editor / settings, `js/theme-engine.js`, `js/keyboard.js`
-  (on-screen keyboard: the kiosk has no keyboard, so every text field must use `textField()`),
+  (on-screen keyboard in Gboard's layout, or the phone's own on phones: the kiosk has no keyboard, so every text field must use `textField()`),
   `js/wifi.js` (Wi-Fi page), `js/notes.js` (console notes; ready-made ones in `consoles/tips.json`), `js/scaler.js` (upscaler remote, settings page, preset picker), `js/drag-scroll.js` (swipe scrolling: Raspberry Pi OS sends touches as mouse events). `js/install.js` (Get the app), `manifest.json` (iPhone home screens; no service worker, since browsers only allow one over https)
 - `themes/<id>/` — one folder per theme, auto-discovered (see `docs/THEMES.md`)
 - `consoles/consoles.json` + `consoles/badges/*.svg` (classic) + `consoles/badges/<style>/*.svg` (themed sets) —

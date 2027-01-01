@@ -45,8 +45,8 @@ export function openNotes(index, onEditConsole) {
       ].filter(Boolean),
     });
     e.body.append(
-      field("Title", textField(n.title, { title: "Title", max: TITLE, lower: true }, (v) => { n.title = v; })),
-      field("Note", textField(n.text, { title: "Note", max: TEXT, lower: true }, (v) => { n.text = v; })));
+      field("Title", textField(n.title, { title: "Title", max: TITLE, caps: "sentences" }, (v) => { n.title = v; })),
+      field("Note", textField(n.text, { title: "Note", max: TEXT, caps: "sentences" }, (v) => { n.text = v; })));
     e.body.classList.add("note-form");
     async function done() {
       if (!n.title && !n.text) { toast("Write something first.", true); return; }

@@ -119,10 +119,10 @@ export function scalerPage(put) {
     (v) => { page.text = ""; put("scaler", { kind: v }); }))];
   if (c.kind === "morph") {
     out.push(
-      field("Morph address", textField(c.host, { title: "Morph address", max: 40 }, (v) => put("scaler", { host: v || "morph4k.local" })),
+      field("Morph address", textField(c.host, { title: "Morph address", max: 40, caps: "none" }, (v) => put("scaler", { host: v || "morph4k.local" })),
         h("span", { class: "hint" }, "Usually morph4k.local. If that fails, use the address on its System → WiFi page.")),
-      field("User name", textField(c.user, { title: "Morph user name", max: 64, lower: true }, (v) => put("scaler", { user: v }))),
-      field("Password", textField("", { title: "Morph password", max: 64, lower: true }, (v) => put("scaler", { password: v })),
+      field("User name", textField(c.user, { title: "Morph user name", max: 64, caps: "none" }, (v) => put("scaler", { user: v }))),
+      field("Password", textField("", { title: "Morph password", max: 64, caps: "none" }, (v) => put("scaler", { password: v })),
         h("span", { class: "hint" }, `${c.has_password ? "Saved. " : ""}The login of the Morph's own web page.`)), test);
   } else if (c.kind === "retrotink") {
     out.push(

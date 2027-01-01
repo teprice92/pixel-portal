@@ -449,7 +449,7 @@ const PAGES = {
       ...nightFields(),
       field("Badge style", badgePicker(ui.badge_style || "theme")),
       field("Grid columns", stepper(ui.columns, { min: 2, max: 4, step: 1 }, debounce((v) => put("ui", { columns: v })))),
-      field("Games app", textField(app.state.games.url, { title: "Web address", max: 300, lower: true }, (v) => put("games", { url: v })),
+      field("Games app", textField(app.state.games.url, { title: "Web address", max: 300, caps: "none" }, (v) => put("games", { url: v })),
         h("span", { class: "hint" }, "Opened by the Games button. Empty = no button.")),
       field("Effects", choice([["auto", "Auto"], ["lite", "Lite"], ["full", "Full"]], ui.performance || "auto",
         (v) => put("ui", { performance: v })),

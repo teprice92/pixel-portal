@@ -49,14 +49,14 @@ export function wifiPage() {
   }
 
   async function askPassword({ ssid, hidden }, title = `Password for ${ssid}`) {
-    const password = await editText({ title, max: 64, lower: true });
+    const password = await editText({ title, max: 64, caps: "none" });
     if (password) join({ ssid, hidden, password });
   }
 
   async function joinOther() {
-    const ssid = await editText({ title: "Network name", max: 32, lower: true });
+    const ssid = await editText({ title: "Network name", max: 32, caps: "none" });
     if (!ssid) return;
-    const password = await editText({ title: `Password for ${ssid} (empty if none)`, max: 64, lower: true });
+    const password = await editText({ title: `Password for ${ssid} (empty if none)`, max: 64, caps: "none" });
     if (password != null) join({ ssid, hidden: true, password: password || null });
   }
 

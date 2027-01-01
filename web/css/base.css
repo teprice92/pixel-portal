@@ -353,16 +353,25 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 }
 @keyframes slideup { from { transform: translateY(100%); } }
 .kbd .preview { display: flex; gap: 10px; align-items: center; }
-.kbd .preview .input { flex: 1; }
-.kbd .krow { display: flex; gap: 7px; justify-content: center; }
-.kbd .krow button {
-  flex: 1; max-width: 104px; height: 60px; border-radius: 10px; border: 1px solid var(--line);
-  background: var(--panel); font-size: 22px; font-family: var(--font-body);
-}
-.kbd .krow button.wide { max-width: 210px; flex: 2; font-size: 17px; }
-.kbd .krow button.xwide { max-width: 480px; flex: 6; }
-.kbd .krow button.go { background: var(--accent); color: var(--accent-fg); }
-.kbd .krow button:active { background: var(--accent); color: var(--accent-fg); }
+.kbd b { font-size: 14px; color: var(--muted); }
+.kbd .preview .input { flex: 1; max-height: 130px; overflow-y: auto; }
+/* laid out like Gboard. The buttons touch each other, and the drawn key is a little smaller: a tap between two keys still counts */
+.keys { display: grid; grid-template-columns: repeat(20, minmax(0, 1fr)); width: 100%; max-width: 1180px; margin: 0 auto; touch-action: none; user-select: none; }
+.keys button { height: 76px; min-width: 0; padding: 4px 3px; border: 0; background: none; font-family: var(--font-body); }
+.keys button span { position: relative; display: flex; align-items: center; justify-content: center; height: 100%; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--panel); color: var(--fg); font-size: 27px; }
+.keys small { position: absolute; top: 3px; right: 8px; font-size: 14px; color: var(--muted); }
+.keys .fn span { background: color-mix(in srgb, var(--fg) 20%, var(--panel)); font-size: 20px; }
+.keys [data-key="SHIFT"] span, .keys [data-key="DEL"] span { font-size: 27px; }
+.keys .go span, .keys button:active span { background: var(--accent); color: var(--accent-fg); }
+.keys button:active small { color: inherit; }
+.keys.pad { grid-template-columns: repeat(4, 1fr); max-width: 640px; }
+.keys.pad [data-key="DEL"] { grid-row: 1 / 4; grid-column: 4; height: auto; }
+.kbd.phone { bottom: auto; top: 0; padding: calc(14px + env(safe-area-inset-top)) 14px 14px; gap: 12px; animation: none;
+  border-top: 0; border-bottom: var(--border-w) solid var(--accent); }
+.kbd.phone .input { width: 100%; font-family: var(--font-body); }
+.kbd.phone textarea { padding: 12px 16px; resize: none; line-height: 1.4; }
+.kbd.phone .row { display: flex; gap: 10px; justify-content: flex-end; }
 .caret { display: inline-block; width: 2px; height: 1em; background: var(--accent); margin-left: 2px; animation: blink 1s steps(1) infinite; vertical-align: middle; }
 @keyframes blink { 50% { opacity: 0; } }
 
@@ -451,10 +460,11 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; }
   .input { min-width: 0; width: 100%; }
   .kbd { grid-template-columns: minmax(0, 1fr); padding: 8px 4px; }
   .kbd .preview { flex-wrap: wrap; }
+  .keys button { height: 62px; padding: 3px 2px; }
+  .keys button span { font-size: 22px; }
+  .keys .fn span { font-size: 15px; }
+  .keys small { right: 4px; font-size: 11px; }
   .kbd .preview > b { flex-basis: 100%; }
-  .kbd .preview .btn { padding: 0 12px; }
-  .kbd .krow { gap: 4px; }
-  .kbd .krow button { min-width: 0; padding: 0; }
 }
 
 /* an unfolded foldable held upright: nearly square, so three across fits without scrolling */
